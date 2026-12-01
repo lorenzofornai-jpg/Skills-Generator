@@ -8,7 +8,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="SKILLSGEN_", env_file=".env", extra="ignore")
+    # .env in the repository root (also read by docker compose) or in backend/
+    model_config = SettingsConfigDict(env_prefix="SKILLSGEN_", env_file=("../.env", ".env"), extra="ignore")
 
     database_url: str = "postgresql+psycopg://skillsgen:skillsgen@localhost:5432/skillsgen"
     # Single-tenant installs and development; multi-tenant requests carry their own tenant
