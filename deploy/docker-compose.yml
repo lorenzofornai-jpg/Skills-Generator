@@ -1,0 +1,64 @@
+name: skillsgen
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: skillsgen
+      POSTGRES_PASSWORD: skillsgen
+      POSTGRES_DB: skillsgen
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U skillsgen"]
+      interval: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports: ["8080:8080"]
+    volumes: ["./keycloak:/opt/keycloak/data/import:ro"]
+
+  api:
+    build: {context: .., dockerfile: backend/Dockerfile}
+    command: >-
+      sh -c "alembic upgrade head && uvicorn skillsgen.api.main:app --host 0.0.0.0 --port 8000"
+    env_file: ../.env
+    environment:
+      SKILLSGEN_DATABASE_URL: postgresql+psycopg://skillsgen:skillsgen@postgres:5432/skillsgen
+      SKILLSGEN_S3_ENDPOINT: http://minio:9000
+      SKILLSGEN_OIDC_ISSUER: http://keycloak:8080/realms/skillsgen
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    profiles: [app]
+
+  worker:
+    build: {context: .., dockerfile: backend/Dockerfile}
+    command: procrastinate --app=skillsgen.workers.app.app worker
+    env_file: ../.env
+    environment:
+      SKILLSGEN_DATABASE_URL: postgresql+psycopg://skillsgen:skillsgen@postgres:5432/skillsgen
+    depends_on:
+      postgres: {condition: service_healthy}
+    profiles: [app]
+
+  # Langfuse (LLM tracing and eval datasets) can be added as an optional profile:
+  # see https://langfuse.com/self-hosting for its own compose file.
+
+volumes:
+  pgdata:
+  miniodata:

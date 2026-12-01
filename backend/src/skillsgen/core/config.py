@@ -1,0 +1,37 @@
+"""Application settings, read from environment variables prefixed with SKILLSGEN_."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="SKILLSGEN_", env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql+psycopg://skillsgen:skillsgen@localhost:5432/skillsgen"
+
+    s3_endpoint: str = "http://localhost:9000"
+    s3_bucket: str = "skillsgen"
+    s3_access_key: str = "minioadmin"
+    s3_secret_key: str = "minioadmin"
+
+    oidc_issuer: str = "http://localhost:8080/realms/skillsgen"
+
+    llm_provider: Literal["anthropic", "openai", "local"] = "anthropic"
+    anthropic_api_key: str = ""
+
+    embedding_provider: Literal["local", "voyage", "openai"] = "local"
+    embedding_model: str = "BAAI/bge-m3"
+    embedding_dim: int = 1024
+
+    methodology_dir: Path = Path(__file__).resolve().parents[4] / "methodology"
+
+    improvement_enabled: bool = False
+    improvement_monthly_budget_usd: float = 50.0
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

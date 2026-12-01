@@ -1,0 +1,116 @@
+# Default methodology (seed of the MethodologyVersion registry).
+# Everything that depends on "current best practice" lives here, not in code. See docs/adr/0003.
+version: "1.0.0"
+language: it
+
+skill:
+  # Order and headings of sections in the rendered SKILL.md
+  sections:
+    - {id: scope, heading: "Scopo e perimetro"}
+    - {id: prerequisites, heading: "Prerequisiti e input"}
+    - {id: procedure, heading: "Procedura", numbered: true}
+    - {id: rules, heading: "Regole e vincoli"}
+    - {id: outputs, heading: "Output"}
+    - {id: exceptions, heading: "Eccezioni ed escalation"}
+    - {id: controls, heading: "Controlli e KPI"}
+    - {id: related, heading: "Skill collegate"}
+    - {id: resources, heading: "Risorse"}
+    - {id: glossary, heading: "Glossario"}
+  required_sections:
+    procedural: [scope, prerequisites, procedure, outputs]
+    decisional: [scope, rules]
+    reference: [scope, glossary]
+    composite: [scope, procedure, related]
+  granularity:
+    split_if_steps_over: 15
+    split_if_role_handoffs_over: 3
+    merge_if_steps_under: 3
+  render:
+    inline_citations: true   # [src:DOC§loc]; can be stripped on external export
+    show_lock_marker: true
+
+sources:
+  # Higher wins when sources conflict (then: most recent)
+  authority_rank:
+    policy: 100
+    sop: 80
+    manual: 70
+    guideline: 60
+    bpmn: 55
+    aris_aml: 55
+    xpdl: 55
+    flowchart: 50
+    architecture: 40
+    data_dictionary: 40
+    event_log: 30
+    other: 10
+
+reconciliation:
+  auto_merge_threshold: 0.92
+  review_threshold: 0.75
+  high_risk_kinds: [rule, threshold, control, role]
+  auto_approve_low_risk: false
+
+versioning:
+  major_when: [rule, control]
+  minor_when: [step, decision, output, prerequisite]
+  patch_when: [reword, source_update]
+
+taxonomy:
+  min_children: 3
+  max_children: 9
+  parking_min_cluster: 4
+  restructure_min_gain: 0.05
+  max_restructure_ops_per_changeset: 10
+  naming:
+    upper_levels: noun_phrase      # "Gestione contabilità passiva"
+    leaves: verb_object            # "Verificare fattura passiva"
+
+search:
+  hybrid_weights: {semantic: 0.6, lexical: 0.4}
+  rerank: true
+  no_match_threshold: 0.35
+  default_top_k: 5
+
+models:
+  extraction: claude-sonnet-5-5
+  adjudication: claude-sonnet-5-5
+  naming: claude-haiku-5-5
+  improvement: claude-opus-5-5
+
+mcp:
+  server_instructions: >-
+    Skills Generator espone le procedure aziendali come skills. Prima di eseguire un compito
+    aziendale cerca la skill con find_skills, poi leggi solo le sezioni che ti servono con get_skill.
+    Per le decisioni usa get_applicable_rules con i fatti del caso. A fine compito chiama report_skill_outcome.
+  tools:
+    find_skills: >-
+      Cerca le skills pertinenti a un compito descritto in linguaggio naturale. Restituisce schede brevi
+      (codice, trigger, percorso nella tassonomia, punteggio). Se nessuna è pertinente risponde no_confident_match:
+      in quel caso usa browse_taxonomy.
+    browse_taxonomy: >-
+      Naviga la tassonomia dei processi. Senza node_code restituisce il primo livello.
+    resolve_term: >-
+      Risolve un termine aziendale o un sinonimo nel termine canonico, con definizione e nodi collegati.
+    get_skill: >-
+      Restituisce una skill. Per default scopo, procedura e regole; usa sections per chiedere solo alcune sezioni.
+    get_skill_resource: >-
+      Restituisce una risorsa della skill (template, checklist, esempio).
+    get_process_context: >-
+      Restituisce il contesto di processo: processi a monte e a valle, ruoli (RACI), sistemi e KPI.
+    get_applicable_rules: >-
+      Valuta le regole di una skill sui fatti del caso (es. importo, tipo fornitore). Restituisce le regole
+      applicabili con esito deterministico e quelle che richiedono giudizio.
+    get_sources: >-
+      Restituisce le fonti documentali (documento, versione, brano) di una skill o di singoli elementi.
+    get_changes: >-
+      Elenca skills nuove, modificate o deprecate dopo una data, per aggiornare cache locali.
+    report_skill_outcome: >-
+      Riporta l'esito dell'uso di una skill (success, partial, failed, not_applicable) e le informazioni mancanti.
+    propose_skill_change: >-
+      Propone una modifica a una skill. La proposta entra in revisione umana: non viene pubblicata direttamente.
+
+prompts:
+  extract_elements: prompts/extract_elements.md
+  adjudicate_match: prompts/adjudicate_match.md
+  name_node: prompts/name_node.md
