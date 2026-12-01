@@ -85,6 +85,8 @@ nuova versione della skill e **blocca** l'elemento modificato, che i caricamenti
   - ✅ API REST e interfaccia: caricamento con avanzamento, revisione per operazione (approva / respingi, per
     gruppo o per rischio), tassonomia con rinomina (alias), editor delle skills per sezioni ed elementi con
     blocco, fonti, condizioni delle regole, storico delle versioni, vista SKILL.md, export
-- **M2** riconciliazione e revisione dei changeset
+- **M2** ✅ riconciliazione per elemento: identico / riformulato / modificato / conflitto / obsoleto, nuove
+  versioni dei documenti (fonti spostate, elementi rimossi), conflitti tra fonti con gerarchia di autorevolezza
+  e scelta in revisione, suggerimenti per gli elementi bloccati
 - **M3** server MCP e profili per piattaforma (Claude.ai, ChatGPT, Copilot Studio, n8n, LLaMA)
 - **M4** tassonomia emergente completa e auto-miglioramento

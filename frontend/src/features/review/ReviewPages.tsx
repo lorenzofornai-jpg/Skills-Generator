@@ -74,6 +74,82 @@ export function ReviewListPage() {
   );
 }
 
+const OP_LABELS: Record<string, string> = {
+  create_node: "nuovo nodo",
+  create_skill: "nuova skill",
+  add_element: "nuovo elemento",
+  update_element: "modifica",
+  suggest_element_change: "suggerimento",
+  update_element_source: "fonte",
+  deprecate_element: "obsoleto",
+  flag_conflict: "conflitto",
+  update_skill: "metadati",
+  rename_node: "rinomina",
+};
+
+type Candidate = { text: string; structured?: Record<string, unknown> | null; sources?: SourceRefLite[] };
+type SourceRefLite = { document_code: string; version?: string; locator: string };
+
+function ConflictChoice({
+  op,
+  editable,
+  onResolve,
+}: {
+  op: OperationView;
+  editable: boolean;
+  onResolve: (r: "candidate" | "existing") => void;
+}) {
+  const p = op.payload as {
+    candidate: Candidate;
+    candidate_rank: number;
+    existing_rank: number;
+    existing_sources: Record<string, string>;
+    recommendation: string;
+    resolution: string;
+  };
+  const before = (op.before ?? {}) as { text?: string; structured?: Record<string, unknown> | null };
+  const side = (key: "existing" | "candidate", title: string, text: string, structured: unknown, sources: string, rank: number) => (
+    <div className={`choice ${p.resolution === key ? "chosen" : ""}`}>
+      <div className="row">
+        <b className="grow">{title}</b>
+        {p.recommendation === key && <Badge value="approved" label="consigliata" />}
+      </div>
+      <div style={{ margin: "6px 0" }}>{text}</div>
+      {structured && typeof structured === "object" && "condition" in (structured as object) ? (
+        <div className="cond">SE {describeCondition((structured as Record<string, unknown>).condition)}</div>
+      ) : null}
+      <div className="small muted">
+        {sources} · autorevolezza {rank}
+      </div>
+      {editable && (
+        <button className={p.resolution === key ? "on" : ""} style={{ marginTop: 6 }} onClick={() => onResolve(key)}>
+          {p.resolution === key ? "✓ scelta" : "Scegli"}
+        </button>
+      )}
+    </div>
+  );
+  return (
+    <div className="conflict">
+      {side(
+        "existing",
+        "Versione attuale",
+        before.text ?? "",
+        before.structured,
+        Object.entries(p.existing_sources).map(([d, v]) => `${d} v${v}`).join(", ") || "modifica manuale",
+        p.existing_rank,
+      )}
+      {side(
+        "candidate",
+        "Nuova fonte",
+        p.candidate.text,
+        p.candidate.structured,
+        (p.candidate.sources ?? []).map((s) => `${s.document_code}${s.locator}`).join(", "),
+        p.candidate_rank,
+      )}
+    </div>
+  );
+}
+
 function OperationDetails({ op }: { op: OperationView }) {
   const p = op.payload;
   const sources = (p.sources as { document_code: string; locator: string }[] | undefined) ?? [];
@@ -98,9 +174,9 @@ function OperationDetails({ op }: { op: OperationView }) {
           ))}
         </div>
       )}
-      {op.before && (
-        <div className="cond">
-          prima: {Object.entries(op.before).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join(" · ")}
+      {op.before && op.op_type !== "flag_conflict" && (
+        <div className="before">
+          prima: {typeof op.before.text === "string" ? op.before.text : Object.entries(op.before).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(" · ")}
         </div>
       )}
     </div>
@@ -121,6 +197,11 @@ export function ReviewDetailPage() {
   const decide = useMutation({
     mutationFn: (body: { decision: Decision; operation_ids?: string[]; only_risk?: "low" | "high" }) =>
       api.decide(id, body),
+    onSuccess: refresh,
+  });
+  const resolve = useMutation({
+    mutationFn: ({ opId, resolution }: { opId: string; resolution: "candidate" | "existing" }) =>
+      api.resolve(id, opId, resolution),
     onSuccess: refresh,
   });
   const apply = useMutation({
@@ -151,7 +232,7 @@ export function ReviewDetailPage() {
   if (!detail.data) return <ErrorBox error={detail.error ?? "Changeset non trovato"} />;
   const cs = detail.data;
   const editable = cs.status !== "applied" && cs.status !== "rejected";
-  const busy = decide.isPending || apply.isPending;
+  const busy = decide.isPending || apply.isPending || resolve.isPending;
 
   return (
     <>
@@ -206,7 +287,7 @@ export function ReviewDetailPage() {
         </p>
       </div>
       {message && <div className="alert info">{message}</div>}
-      <ErrorBox error={decide.error || apply.error} />
+      <ErrorBox error={decide.error || apply.error || resolve.error} />
 
       {groups.map(([group, ops]) => {
         const isOpen = open[group] ?? groups.length <= 3;
@@ -239,10 +320,20 @@ export function ReviewDetailPage() {
                 <div key={op.id} className={`op ${op.decision}`}>
                   <div>
                     <Badge value={op.risk} label={op.risk === "high" ? "alto" : "basso"} />
+                    <div className="small muted" style={{ marginTop: 4 }}>
+                      {OP_LABELS[op.op_type] ?? op.op_type}
+                    </div>
                   </div>
                   <div>
                     <div className="op-label">{op.label}</div>
                     <OperationDetails op={op} />
+                    {op.op_type === "flag_conflict" && (
+                      <ConflictChoice
+                        op={op}
+                        editable={editable && !op.applied}
+                        onResolve={(resolution) => resolve.mutate({ opId: op.id, resolution })}
+                      />
+                    )}
                   </div>
                   <div className="row">
                     {op.applied ? (

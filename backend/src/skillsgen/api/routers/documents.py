@@ -13,14 +13,11 @@ from sqlalchemy import func, select
 
 from skillsgen.api.deps import FactoryDep, MethodologyDep, SessionDep, TenantDep, UserDep
 from skillsgen.api.jobs import Job, jobs
-from skillsgen.core.config import get_settings
 from skillsgen.domain.models import Chunk, Document, DocumentVersion
-from skillsgen.extraction import Extractor, GoldenExtractor, LLMExtractor
 from skillsgen.ingestion import to_markdown
 from skillsgen.ingestion.converters import UnsupportedFormatError
 from skillsgen.methodology import Methodology
-from skillsgen.skills import llm_meta_writer, mapping_meta_writer
-from skillsgen.skills.composer import MetaWriter
+from skillsgen.workers.components import Components, NoExtractorError, build_components
 from skillsgen.workers.pipeline import ingest
 
 router = APIRouter(prefix="/api", tags=["documents"])
@@ -65,23 +62,16 @@ def list_documents(session: SessionDep) -> list[DocumentOut]:
     return out
 
 
-def _extractor(m: Methodology, golden_yaml: bytes | None) -> tuple[Extractor, MetaWriter | None]:
+def _components(m: Methodology, golden_yaml: bytes | None) -> Components:
+    path = None
     if golden_yaml is not None:
         with tempfile.NamedTemporaryFile(suffix=".yaml", delete=False) as f:
             f.write(golden_yaml)
-        golden = GoldenExtractor(Path(f.name))
-        return golden, mapping_meta_writer(golden.metadata)
-    key = get_settings().anthropic_api_key
-    if not key:
-        raise HTTPException(
-            400,
-            "Nessun estrattore disponibile: configura SKILLSGEN_ANTHROPIC_API_KEY "
-            "oppure allega un'estrazione di riferimento (golden YAML).",
-        )
-    from skillsgen.llm import AnthropicClient
-
-    client = AnthropicClient(key)
-    return LLMExtractor(client, m), llm_meta_writer(client, m)
+        path = Path(f.name)
+    try:
+        return build_components(m, path)
+    except NoExtractorError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 def _run_job(
@@ -89,8 +79,7 @@ def _run_job(
     factory: FactoryDep,
     tenant: UUID,
     text: str,
-    extractor: Extractor,
-    meta_writer: MetaWriter | None,
+    components: Components,
     m: Methodology,
     user: str,
 ) -> None:
@@ -102,10 +91,11 @@ def _run_job(
                 tenant,
                 text,
                 job.filename,
-                extractor,
+                components.extractor,
                 m,
-                meta_writer,
+                components.meta_writer,
                 created_by=user,
+                adjudicator=components.adjudicator,
                 on_progress=lambda done, total: jobs.update(job.id, done=done, total=total),
             )
             if result.changeset is None:
@@ -140,10 +130,10 @@ async def upload_document(
             text = to_markdown(path)
         except (UnsupportedFormatError, UnicodeDecodeError) as exc:
             raise HTTPException(415, str(exc)) from exc
-    extractor, meta_writer = _extractor(m, await golden.read() if golden else None)
+    components = _components(m, await golden.read() if golden else None)
     job = jobs.create(name)
     threading.Thread(
-        target=_run_job, args=(job, factory, tenant, text, extractor, meta_writer, m, user), daemon=True
+        target=_run_job, args=(job, factory, tenant, text, components, m, user), daemon=True
     ).start()
     return job
 

@@ -1,0 +1,42 @@
+# Reference extraction of samples/documents/POL-PROC-001_rev2.0.md (output language: italiano)
+# Known activities from existing skills are reused ("Selezionare fornitore", "Qualificare nuovo fornitore").
+document_code: POL-PROC-001
+version: "2.0"
+chunks:
+  "§2.1":
+    - {section: scope, kind: item, scope: process, activity: Applicare la Procurement Policy, text: "Principi e regole obbligatorie per ogni acquisto di beni e servizi di Nexora; le procedure operative (SOP-FIN-001, SOP-SUP-001) la attuano e, in caso di conflitto, prevale la Policy."}
+  "§2.2":
+    - {section: scope, kind: item, scope: process, activity: Applicare la Procurement Policy, text: "Si applica a tutti i dipendenti, sedi e società, a tutte le categorie di spesa e a tutti i canali di acquisto, compresi cataloghi e acquisti d'urgenza."}
+  "§3.1":
+    - {section: rules, kind: rule, scope: process, activity: Applicare la Procurement Policy, text: "Nessun dipendente può impegnare l'azienda verso un fornitore a voce o via email: l'impegno avviene solo con un ordine di acquisto, salvo la procedura d'urgenza."}
+    - {section: rules, kind: rule, scope: process, activity: Applicare la Procurement Policy, text: "Nessuna richiesta di acquisto senza disponibilità di budget confermata."}
+    - {section: rules, kind: rule, scope: process, activity: Applicare la Procurement Policy, text: "Le decisioni di acquisto considerano il costo totale di possesso e i criteri ESG, non solo il prezzo."}
+  "§3.2":
+    - {section: rules, kind: control, scope: process, activity: Applicare la Procurement Policy, text: "Vietato frazionare un fabbisogno in ordini più piccoli per eludere soglie di sourcing o di approvazione."}
+    - {section: rules, kind: control, scope: process, activity: Applicare la Procurement Policy, text: "Vietati gli ordini retroattivi (emessi dopo la fattura): sono segnalati ogni mese a Internal Audit."}
+    - {section: rules, kind: rule, scope: process, activity: Applicare la Procurement Policy, text: "Vietato accettare omaggi o ospitalità di valore superiore a € 100 da fornitori attuali o potenziali (POL-ETH-001)."}
+  "§4.1":
+    - {section: rules, kind: threshold, activity: Selezionare fornitore, text: "Fino a € 5.000: affidamento diretto a fornitore approvato con motivazione documentata.", structured: {condition: {field: tcv_eur, op: lte, value: 5000}, outcome: "Affidamento diretto"}}
+    - {section: rules, kind: threshold, activity: Selezionare fornitore, text: "Da € 5.001 a € 30.000: almeno 3 offerte scritte.", structured: {condition: {all: [{field: tcv_eur, op: gt, value: 5000}, {field: tcv_eur, op: lte, value: 30000}]}, outcome: "3 offerte competitive"}}
+    - {section: rules, kind: threshold, activity: Selezionare fornitore, text: "Da € 30.001 a € 100.000: RFQ formale sul portale e-Procurement con almeno 3 fornitori invitati e firma del VP Procurement.", structured: {condition: {all: [{field: tcv_eur, op: gt, value: 30000}, {field: tcv_eur, op: lte, value: 100000}]}, outcome: "RFQ formale + firma VP Procurement"}}
+    - {section: rules, kind: threshold, activity: Selezionare fornitore, text: "Oltre € 100.000: gara formale con commissione di valutazione e firma del CFO.", structured: {condition: {field: tcv_eur, op: gt, value: 100000}, outcome: "Gara formale + firma CFO"}}
+  "§4.2":
+    - {section: procedure, kind: step, activity: Selezionare fornitore, text: "Se si invitano meno fornitori del richiesto, compilare il modulo Single-Source Justification con la motivazione tecnica o commerciale.", actors: [Buyer]}
+    - {section: rules, kind: rule, activity: Selezionare fornitore, text: "La Single-Source Justification è approvata dal VP Procurement; oltre € 100.000 serve anche il CFO.", structured: {condition: {field: tcv_eur, op: gt, value: 100000}, outcome: "Approvazione VP Procurement + CFO"}}
+  "§4.3":
+    - {section: rules, kind: rule, activity: Selezionare fornitore, text: "RFQ e gare si valutano con una scheda a punteggio definita prima del lancio: prezzo e costo totale almeno 40%, qualità e conformità tecnica, capacità di consegna, valutazione ESG almeno 10%."}
+  "§5.1":
+    - {section: rules, kind: rule, activity: Gestire Approved Vendor List, text: "Gli ordini possono essere emessi solo a fornitori con stato «Active» nell'Approved Vendor List, qualificati secondo SOP-SUP-001.", structured: {condition: {field: supplier_status, op: eq, value: Active}, outcome: "Il fornitore può ricevere ordini"}}
+  "§5.2":
+    - {section: rules, kind: threshold, activity: Qualificare nuovo fornitore, text: "Punteggio ESG sotto 50: il fornitore non può essere attivato.", structured: {condition: {field: esg_score, op: lt, value: 50}, outcome: "Attivazione non consentita"}}
+  "§5.3":
+    - {section: rules, kind: rule, activity: Qualificare nuovo fornitore, text: "Il fornitore deve accettare il Codice di Condotta Fornitori prima del primo ordine; le violazioni possono comportare la sospensione dall'Approved Vendor List."}
+  "§6":
+    - {section: glossary, kind: role, scope: process, activity: Applicare la Procurement Policy, text: "VP Procurement: owner della Policy, approva le Single-Source Justification e le aggiudicazioni RFQ. CFO: approva gare ed eccezioni di valore elevato. Internal Audit: verifica la conformità."}
+  "§7":
+    - {section: rules, kind: control, scope: process, activity: Applicare la Procurement Policy, text: "Le eccezioni alla Policy richiedono l'approvazione scritta preventiva del CFO e sono registrate nel registro delle eccezioni; le violazioni sono segnalate a Internal Audit."}
+metadata:
+  __process__:
+    trigger_description: "Usa questa skill per verificare se un acquisto rispetta la Procurement Policy di Nexora: principi, pratiche vietate (frazionamento, ordini retroattivi, omaggi), ruoli ed eccezioni. In caso di conflitto con una procedura, prevale la Policy."
+  Selezionare fornitore:
+    trigger_description: "Usa questa skill quando devi scegliere il metodo di sourcing (affidamento diretto, 3 offerte, RFQ, gara) in base al valore totale del contratto, giustificare un fornitore unico o impostare la scheda di valutazione."

@@ -49,6 +49,7 @@ class Element(BaseModel):
     locked: bool = False
     confidence: float = 0.0
     sources: list[SourceRef] = Field(default_factory=list)
+    contradicted_by: list[SourceRef] = Field(default_factory=list)  # sources stating something else
 
 
 class NodeRef(BaseModel):

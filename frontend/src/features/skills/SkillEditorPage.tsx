@@ -97,6 +97,12 @@ function ElementRow({ code, el }: { code: string; el: Element }) {
             </span>
           ))}
           {el.sources.length === 0 && <span className="src">inserito a mano</span>}
+          {el.contradicted_by.map((s, i) => (
+            <span key={`c${i}`} className="src contra" title="Questa fonte afferma qualcosa di diverso (conflitto risolto in revisione)">
+              ≠ {s.document_code}
+              {s.locator}
+            </span>
+          ))}
           {el.confidence > 0 && el.confidence < 0.6 && <Badge value="high" label={`confidenza ${el.confidence}`} />}
         </div>
       </div>

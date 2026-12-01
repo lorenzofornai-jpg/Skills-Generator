@@ -11,15 +11,18 @@
 | Pubblicazione | `skills`, `changesets` | applica le operazioni, crea nuove versioni (semver) e changelog |
 | Esposizione | `mcp`, `api`, `search` | server MCP e API REST con profili per piattaforma |
 
-## Stato M1 e limiti noti
+## Stato attuale e limiti noti
 
-- **Riconciliazione per nome** (non ancora per elemento): una skill con lo stesso titolo di una esistente
-  (stesso verbo, nomi simili) la arricchisce; gli elementi con testo quasi identico aggiungono solo la fonte.
-  Elementi simili ma riformulati vengono ancora aggiunti come nuovi: la riconciliazione completa qui sotto è M2.
-- **Tassonomia iniziale semplice**: un nodo processo per documento e un nodo per attività. Le fasi intermedie
-  e la riorganizzazione emergente sono M4.
+- **Riconciliazione per elemento (M2)**: matching lessicale, strutturale (stessi fatti nelle regole) e numerico;
+  giudice euristico deterministico, oppure Claude per la fascia ambigua quando è configurata la chiave API.
+  Gli elementi espressi in modo molto diverso (similarità bassa) non vengono ancora riconosciuti come uguali:
+  la preselezione semantica con embeddings arriva in M3.
+- **Skill di destinazione**: per nome dell'attività (stesso verbo) oppure per contenuto (la skill esistente
+  che contiene già almeno metà degli elementi). L'estrazione riceve i titoli delle skills esistenti, così il
+  modello riusa gli stessi nomi di attività.
+- **Tassonomia iniziale semplice**: un nodo processo per documento e un nodo per attività (M4 la rende emergente).
 - **Ordine delle fasi nella skill composita**: ordine di comparsa nel documento.
-- **Ricerca solo lessicale** (pg_trgm + full-text): la parte semantica con embeddings arriva in M3.
+- **Ricerca solo lessicale** (pg_trgm + full-text, incluse le frasi di test): embeddings in M3.
 
 ## Riconciliazione per elemento
 
@@ -44,6 +47,21 @@
 7. **Versioni**: major se cambiano regole o controlli, minor se cambiano passi, patch per la formulazione.
 
 Gerarchia delle fonti di default: Policy > SOP > Manuale > Linea guida > Flowchart (configurabile in `methodology/`).
+
+**Regole del giudice euristico** (`reconciliation/matching.py`):
+- stessa regola (stessi fatti nella condizione) con valori diversi, oppure testi simili in cui *ciascuna* parte
+  contiene valori che l'altra non ha → **modificato** se la fonte è lo stesso documento (nuova versione),
+  **contraddizione** se è un altro documento; un sottoinsieme di valori è solo un dettaglio omesso;
+- similarità ≥ 0,92 → identico; ≥ 0,75 → riformulato, oppure modificato se la nuova fonte aggiunge dettagli.
+
+**Conflitti**: l'operazione `flag_conflict` mostra le due versioni con la loro autorevolezza e una
+raccomandazione (vince la fonte più autorevole, a parità la più recente; un elemento bloccato vince sempre).
+Il revisore sceglie; la fonte perdente resta collegata come *in contraddizione* (`support = contradicts`),
+così il disaccordo resta visibile e verificabile.
+
+**Nuove versioni**: le fonti degli elementi i cui brani non sono cambiati passano alla nuova versione in
+automatico; gli elementi dei brani modificati o rimossi che non trovano corrispondenza diventano obsoleti
+(o restano, togliendo solo quella fonte, se confermati da altri documenti).
 
 ## Tassonomia emergente
 

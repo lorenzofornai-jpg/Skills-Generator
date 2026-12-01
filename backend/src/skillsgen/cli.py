@@ -4,28 +4,25 @@ import argparse
 import sys
 import uuid
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from skillsgen.core.config import get_settings
-from skillsgen.extraction import Extractor, GoldenExtractor, LLMExtractor
 from skillsgen.ingestion import to_markdown
 from skillsgen.methodology import Methodology, default_methodology
-from skillsgen.skills import draft_document, llm_meta_writer, mapping_meta_writer, render_skill_md
-from skillsgen.skills.composer import MetaWriter
+from skillsgen.skills import draft_document, render_skill_md
+
+if TYPE_CHECKING:
+    from skillsgen.workers.components import Components
 
 DEFAULT_TENANT = uuid.UUID("00000000-0000-0000-0000-000000000001")
 
 
-def _extractor(args: argparse.Namespace, m: Methodology) -> tuple[Extractor, MetaWriter | None]:
-    if args.golden:
-        golden = GoldenExtractor(Path(args.golden))
-        return golden, mapping_meta_writer(golden.metadata)
-    key = get_settings().anthropic_api_key
-    if not key:
-        sys.exit("No extractor: set SKILLSGEN_ANTHROPIC_API_KEY or pass --golden FILE")
-    from skillsgen.llm import AnthropicClient
+def _components(args: argparse.Namespace, m: Methodology) -> "Components":
+    from skillsgen.workers.components import NoExtractorError, build_components
 
-    client = AnthropicClient(key)
-    return LLMExtractor(client, m), llm_meta_writer(client, m)
+    try:
+        return build_components(m, Path(args.golden) if args.golden else None)
+    except NoExtractorError as exc:
+        sys.exit(str(exc))
 
 
 def cmd_ingest(args: argparse.Namespace) -> None:
@@ -34,10 +31,10 @@ def cmd_ingest(args: argparse.Namespace) -> None:
     m = default_methodology()
     path = Path(args.file)
     text = to_markdown(path)
-    extractor, meta_writer = _extractor(args, m)
+    comp = _components(args, m)
 
     if args.dry_run:
-        run = dry_run(text, path.name, extractor, m, meta_writer)
+        run = dry_run(text, path.name, comp.extractor, m, comp.meta_writer)
         print(f"{run.identity.code} v{run.identity.version} · {run.identity.title} ({run.identity.doc_type})")
         print(f"{len(run.chunks)} brani, {sum(not c.skipped for c in run.chunks)} operativi")
         print(run.changeset.summary)
@@ -59,7 +56,16 @@ def cmd_ingest(args: argparse.Namespace) -> None:
 
     tenant = uuid.UUID(args.tenant)
     with tenant_session(tenant) as session:
-        result = ingest(session, tenant, text, path.name, extractor, m, meta_writer)
+        result = ingest(
+            session,
+            tenant,
+            text,
+            path.name,
+            comp.extractor,
+            m,
+            comp.meta_writer,
+            adjudicator=comp.adjudicator,
+        )
         if result.changeset is None:
             print("Versione già caricata: nessuna modifica.")
             return

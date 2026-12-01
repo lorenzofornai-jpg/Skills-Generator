@@ -48,6 +48,9 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 # Business documents legitimately contain en dashes, guillemets and accented text
 ignore = ["RUF001", "RUF002", "RUF003"]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["E501"]  # test data is real business text
+
 [tool.mypy]
 python_version = "3.12"
 strict = true

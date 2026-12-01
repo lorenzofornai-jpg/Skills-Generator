@@ -40,15 +40,24 @@ def load_skill_document(session: Session, skill: Skill) -> SkillDocument:
         .order_by(SkillElement.position)
     ).all()
     source_rows = session.execute(
-        select(ElementSource.element_id, Document.code, DocumentVersion.version_label, Chunk.locator)
+        select(
+            ElementSource.element_id,
+            Document.code,
+            DocumentVersion.version_label,
+            Chunk.locator,
+            ElementSource.support,
+        )
         .join(Chunk, Chunk.id == ElementSource.chunk_id)
         .join(DocumentVersion, DocumentVersion.id == Chunk.document_version_id)
         .join(Document, Document.id == DocumentVersion.document_id)
         .where(ElementSource.element_id.in_([e.id for e in elements]))
+        .order_by(Document.code, Chunk.position)
     ).all()
     sources: dict[object, list[SourceRef]] = {}
-    for element_id, code, version, locator in source_rows:
-        sources.setdefault(element_id, []).append(
+    contradicted: dict[object, list[SourceRef]] = {}
+    for element_id, code, version, locator, support in source_rows:
+        target = sources if support == "supports" else contradicted
+        target.setdefault(element_id, []).append(
             SourceRef(document_code=code, version=version, locator=locator)
         )
 
@@ -76,6 +85,7 @@ def load_skill_document(session: Session, skill: Skill) -> SkillDocument:
                 locked=e.locked,
                 confidence=e.confidence,
                 sources=sources.get(e.id, []),
+                contradicted_by=contradicted.get(e.id, []),
             )
             for e in elements
         ],

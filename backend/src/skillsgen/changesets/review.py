@@ -149,7 +149,17 @@ def changeset_detail(session: Session, cs_id: UUID) -> ChangesetDetail | None:
         else:  # operations on an existing element
             element = session.get(SkillElement, op.target_id) if op.target_id else None
             group = skill_title(element.skill_id) if element else "?"
-            label = f"[{element.key}] {p.get('text') or element.text}" if element else op.op_type
+            if element is None:
+                label = op.op_type
+            elif op.op_type == "flag_conflict":
+                label = f"Conflitto su [{element.key}] {element.text}"
+            elif op.op_type in ("update_element", "suggest_element_change") and "text" in p:
+                label = f"[{element.key}] {p['text']}"
+            elif op.op_type == "update_element_source":
+                docs = ", ".join(sorted({s["document_code"] for s in p.get("sources", [])})) or "—"
+                label = f"[{element.key}] {element.text}  ← fonte {docs}"
+            else:
+                label = f"[{element.key}] {element.text}"
         views.append(
             OperationView(
                 id=op.id,
@@ -182,6 +192,19 @@ def changeset_detail(session: Session, cs_id: UUID) -> ChangesetDetail | None:
 
 class ReviewError(ValueError):
     pass
+
+
+def set_resolution(session: Session, cs_id: UUID, op_id: UUID, resolution: str) -> None:
+    """Choose which statement wins in a conflict (before approving it)."""
+    if resolution not in ("candidate", "existing"):
+        raise ReviewError("resolution must be 'candidate' or 'existing'")
+    op = session.get(Operation, op_id)
+    if op is None or op.changeset_id != cs_id or op.op_type != "flag_conflict":
+        raise ReviewError("Conflict operation not found")
+    if op.applied_at is not None:
+        raise ReviewError("Operation already applied")
+    op.payload = {**op.payload, "resolution": resolution}
+    session.flush()
 
 
 def decide(

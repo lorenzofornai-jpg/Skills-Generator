@@ -27,6 +27,7 @@ export interface Element {
   locked: boolean;
   confidence: number;
   sources: SourceRef[];
+  contradicted_by: SourceRef[];
 }
 
 export interface NodeRef {
@@ -221,6 +222,8 @@ export const api = {
   changeset: (id: string) => request<ChangesetDetail>("GET", `/api/changesets/${id}`),
   decide: (id: string, body: { decision: Decision; operation_ids?: string[]; only_risk?: Risk }) =>
     request<{ changed: number }>("POST", `/api/changesets/${id}/decisions`, body),
+  resolve: (id: string, opId: string, resolution: "candidate" | "existing") =>
+    request<void>("POST", `/api/changesets/${id}/operations/${opId}/resolution`, { resolution }),
   apply: (id: string, approveAll: boolean) =>
     request<{ applied: number; pending: number; created_skills: string[]; updated_skills: string[]; status: string }>(
       "POST",

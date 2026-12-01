@@ -1,5 +1,6 @@
 """Review: list changesets, inspect operations, decide, apply."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -14,6 +15,7 @@ from skillsgen.changesets import (
     changeset_detail,
     decide,
     list_changesets,
+    set_resolution,
 )
 from skillsgen.domain.models import Changeset, ChangesetStatus, Decision, Risk
 
@@ -65,6 +67,18 @@ def post_decisions(cs_id: UUID, body: DecisionIn, session: SessionDep) -> Decisi
     except ReviewError as exc:
         raise HTTPException(400, str(exc)) from exc
     return DecisionOut(changed=changed)
+
+
+class ResolutionIn(BaseModel):
+    resolution: Literal["candidate", "existing"]
+
+
+@router.post("/{cs_id}/operations/{op_id}/resolution", status_code=204)
+def post_resolution(cs_id: UUID, op_id: UUID, body: ResolutionIn, session: SessionDep) -> None:
+    try:
+        set_resolution(session, cs_id, op_id, body.resolution)
+    except ReviewError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.post("/{cs_id}/apply", response_model=ApplyOut)

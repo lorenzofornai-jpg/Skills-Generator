@@ -1,0 +1,14 @@
+# Reference extraction of the chunks changed in samples/documents/SOP-SUP-001_rev1.3.md
+# (unchanged chunks are not re-extracted: their sources move to the new version automatically)
+document_code: SOP-SUP-001
+version: "1.3"
+chunks:
+  "§4.2":
+    - {section: procedure, kind: step, activity: Qualificare nuovo fornitore, text: "Il fornitore carica: visura camerale emessa da non più di 6 mesi, certificato IVA, certificazioni ISO, coordinate bancarie su carta intestata, consenso GDPR, questionario ESG e accettazione del Codice di Condotta Fornitori.", actors: [Fornitore], systems: [SAP Business Network]}
+    - {section: rules, kind: rule, activity: Qualificare nuovo fornitore, text: "Le registrazioni incomplete ricevono un sollecito automatico dopo 7 giorni lavorativi e vengono chiuse dopo 20."}
+  "§4.4":
+    - {section: procedure, kind: step, activity: Qualificare nuovo fornitore, text: "Per i fornitori di materiali diretti la Qualità valuta la capacità (revisione documentale o audit in loco per componenti critici).", actors: [Quality team]}
+    - {section: rules, kind: threshold, activity: Qualificare nuovo fornitore, text: "Punteggio ESG sotto 45: il fornitore non può essere attivato.", structured: {condition: {field: esg_score, op: lt, value: 45}, outcome: "Attivazione non consentita"}}
+    - {section: rules, kind: threshold, activity: Qualificare nuovo fornitore, text: "Punteggio ESG tra 45 e 60: attivazione con piano di miglioramento obbligatorio rivisto dopo 12 mesi.", structured: {condition: {all: [{field: esg_score, op: gte, value: 45}, {field: esg_score, op: lte, value: 60}]}, outcome: "Attivazione con piano di miglioramento"}}
+  "§4.6":
+    - {section: procedure, kind: step, activity: Qualificare nuovo fornitore, text: "Per i fornitori di materiali diretti, tenere entro 10 giorni lavorativi dall'attivazione una call di kick-off su requisiti di qualità, consegne e Codice di Condotta Fornitori.", actors: [Buyer]}

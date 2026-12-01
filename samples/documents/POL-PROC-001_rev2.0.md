@@ -81,7 +81,11 @@ Formal RFQs and tenders are evaluated with a weighted scorecard defined before t
 
 Purchase Orders may only be issued to suppliers with status "Active" on the Approved Vendor List. Suppliers are qualified through SOP-SUP-001.
 
-## **5.2 Supplier Code of Conduct**
+## **5.2 Supplier Sustainability**
+
+Suppliers with an ESG self-assessment score below 50 cannot be activated on the Approved Vendor List.
+
+## **5.3 Supplier Code of Conduct**
 
 All suppliers must accept the Nexora Supplier Code of Conduct before their first Purchase Order. Breaches may lead to suspension from the Approved Vendor List.
 

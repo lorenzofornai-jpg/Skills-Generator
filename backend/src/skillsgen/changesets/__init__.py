@@ -7,6 +7,8 @@ from skillsgen.changesets.builder import (
     ExistingSkill,
     ProposedChangeset,
     ProposedOperation,
+    SourceContext,
+    VersionContext,
     build_changeset,
 )
 from skillsgen.changesets.operations import OpType
@@ -18,6 +20,7 @@ from skillsgen.changesets.review import (
     changeset_detail,
     decide,
     list_changesets,
+    set_resolution,
 )
 from skillsgen.changesets.user_edits import (
     NotFoundError,
@@ -41,6 +44,8 @@ __all__ = [
     "ProposedChangeset",
     "ProposedOperation",
     "ReviewError",
+    "SourceContext",
+    "VersionContext",
     "add_element",
     "apply_changeset",
     "build_changeset",
@@ -52,4 +57,5 @@ __all__ = [
     "list_changesets",
     "rename_node",
     "save_changeset",
+    "set_resolution",
 ]

@@ -1,4 +1,4 @@
-"""Ingestion pipeline: identify → chunk → register → extract → compose → changeset (for review)."""
+"""Ingestion pipeline: identify → chunk → register → extract → compose → reconcile → changeset."""
 
 from dataclasses import dataclass
 from uuid import UUID
@@ -11,10 +11,19 @@ from skillsgen.changesets import (
     ExistingNode,
     ExistingSkill,
     ProposedChangeset,
+    SourceContext,
+    VersionContext,
     build_changeset,
     save_changeset,
 )
-from skillsgen.domain.models import Changeset, SkillElement
+from skillsgen.domain.models import (
+    Changeset,
+    Document,
+    DocumentVersion,
+    ElementSource,
+    ElementStatus,
+    SkillElement,
+)
 from skillsgen.domain.models import Chunk as ChunkRow
 from skillsgen.extraction import Extractor, ProgressCallback, extract_document
 from skillsgen.ingestion import (
@@ -28,7 +37,8 @@ from skillsgen.ingestion import (
     register_document_version,
 )
 from skillsgen.methodology import Methodology
-from skillsgen.skills import Composition, compose_skills
+from skillsgen.reconciliation import Adjudicator
+from skillsgen.skills import Composition, DraftSource, compose_skills
 from skillsgen.skills.composer import MetaWriter
 from skillsgen.skills.repository import active_nodes, active_skills
 from skillsgen.taxonomy import TaxonomyProposal, bootstrap_taxonomy
@@ -52,25 +62,41 @@ class IngestResult:
     extracted_chunks: int
 
 
+@dataclass
+class Existing:
+    skills: list[ExistingSkill]
+    nodes: list[ExistingNode]
+    ranks: dict[str, int]
+
+
 def propose(
     identity: DocumentIdentity,
     chunks: list[Chunk],
     extractor: Extractor,
     methodology: Methodology,
     meta_writer: MetaWriter | None = None,
-    existing_skills: list[ExistingSkill] | None = None,
-    existing_nodes: list[ExistingNode] | None = None,
+    existing: Existing | None = None,
     on_progress: ProgressCallback | None = None,
+    adjudicator: Adjudicator | None = None,
+    version: VersionContext | None = None,
+    authority_rank: int = 50,
 ) -> tuple[Composition, TaxonomyProposal, ProposedChangeset]:
-    extracted = extract_document(identity, chunks, extractor, on_progress)
+    existing = existing or Existing([], [], {})
+    known = [s.title for s in existing.skills]
+    extracted = extract_document(identity, chunks, extractor, on_progress, known_activities=known)
     composition = compose_skills(identity, extracted, methodology, meta_writer)
     taxonomy = bootstrap_taxonomy(composition)
     changeset = build_changeset(
         composition,
         taxonomy,
         methodology,
-        existing_skills=existing_skills,
-        existing_nodes=existing_nodes,
+        existing_skills=existing.skills,
+        existing_nodes=existing.nodes,
+        adjudicator=adjudicator,
+        sources=SourceContext(
+            identity.code, authority_rank, {**existing.ranks, identity.code: authority_rank}
+        ),
+        version=version,
     )
     return composition, taxonomy, changeset
 
@@ -84,26 +110,108 @@ def dry_run(
 ) -> DryRun:
     identity = identify_document(text, methodology, filename=filename)
     chunks = chunk_markdown(text, methodology)
-    composition, taxonomy, changeset = propose(identity, chunks, extractor, methodology, meta_writer)
+    rank = methodology.sources.get("authority_rank", {}).get(identity.doc_type.value, 50)
+    composition, taxonomy, changeset = propose(
+        identity, chunks, extractor, methodology, meta_writer, authority_rank=rank
+    )
     return DryRun(identity, chunks, composition, taxonomy, changeset)
 
 
-def _existing(session: Session) -> tuple[list[ExistingSkill], list[ExistingNode]]:
+def load_existing(session: Session) -> Existing:
+    """Snapshot of current content for reconciliation (only sources that support an element)."""
+    source_rows = session.execute(
+        select(ElementSource.element_id, Document.code, DocumentVersion.version_label)
+        .join(ChunkRow, ChunkRow.id == ElementSource.chunk_id)
+        .join(DocumentVersion, DocumentVersion.id == ChunkRow.document_version_id)
+        .join(Document, Document.id == DocumentVersion.document_id)
+        .where(ElementSource.support == "supports")
+        .order_by(DocumentVersion.created_at)
+    ).all()
+    versions: dict[UUID, dict[str, str]] = {}
+    for element_id, code, label in source_rows:
+        versions.setdefault(element_id, {})[code] = label  # latest version wins (ordered by date)
+
     skills = []
     for sk in active_skills(session):
         primary = next((lk.node_id for lk in sk.node_links if lk.role == "primary"), None)
-        elements = session.scalars(select(SkillElement).where(SkillElement.skill_id == sk.id)).all()
+        elements = session.scalars(
+            select(SkillElement).where(
+                SkillElement.skill_id == sk.id, SkillElement.status == ElementStatus.ACTIVE
+            )
+        ).all()
         skills.append(
             ExistingSkill(
                 id=sk.id,
                 code=sk.code,
                 title=sk.title,
                 primary_node_id=primary,
-                elements=[ExistingElement(id=e.id, section=e.section.value, text=e.text) for e in elements],
+                elements=[
+                    ExistingElement(
+                        id=e.id,
+                        section=e.section.value,
+                        text=e.text,
+                        kind=e.kind,
+                        structured=e.structured,
+                        locked=e.locked,
+                        source_versions=versions.get(e.id, {}),
+                    )
+                    for e in elements
+                ],
             )
         )
     nodes = [ExistingNode(id=n.id, name=n.name, parent_id=n.parent_id) for n in active_nodes(session)]
-    return skills, nodes
+    ranks = {
+        code: rank for code, rank in session.execute(select(Document.code, Document.authority_rank)).all()
+    }
+    return Existing(skills, nodes, ranks)
+
+
+def _version_context(
+    session: Session, identity: DocumentIdentity, previous: DocumentVersion, chunks: list[Chunk]
+) -> tuple[VersionContext, list[Chunk]]:
+    """Diff with the previous version: chunks to extract, sources to move, elements affected."""
+    old_rows = session.scalars(select(ChunkRow).where(ChunkRow.document_version_id == previous.id)).all()
+    titles = {c.locator: c.title for c in chunks}
+    old = [Chunk(r.locator, titles.get(r.locator, ""), [], r.text, r.position) for r in old_rows]
+    row_by_locator = {r.locator: r for r in old_rows}
+
+    unchanged: dict[UUID, Chunk] = {}  # old chunk id -> new chunk
+    to_extract: set[str] = set()
+    for d in diff_chunks(old, chunks):
+        if d.change is ChunkChange.UNCHANGED and d.old and d.new:
+            unchanged[row_by_locator[d.old.locator].id] = d.new
+        elif d.change in (ChunkChange.ADDED, ChunkChange.MODIFIED) and d.new:
+            to_extract.add(d.new.locator)
+
+    refs = session.execute(
+        select(ElementSource.element_id, ElementSource.chunk_id)
+        .join(SkillElement, SkillElement.id == ElementSource.element_id)
+        .where(
+            ElementSource.chunk_id.in_([r.id for r in old_rows]),
+            ElementSource.support == "supports",
+            SkillElement.status == ElementStatus.ACTIVE,
+        )
+    ).all()
+    supported_elsewhere = set(
+        session.scalars(
+            select(ElementSource.element_id)
+            .join(ChunkRow, ChunkRow.id == ElementSource.chunk_id)
+            .join(DocumentVersion, DocumentVersion.id == ChunkRow.document_version_id)
+            .where(DocumentVersion.document_id != previous.document_id, ElementSource.support == "supports")
+        ).all()
+    )
+    ctx = VersionContext(document_code=identity.code)
+    for element_id, chunk_id in refs:
+        if chunk_id in unchanged:
+            ctx.moved_sources.setdefault(element_id, []).append(
+                DraftSource(
+                    document_code=identity.code, version=identity.version, locator=unchanged[chunk_id].locator
+                )
+            )
+    for element_id, _ in refs:
+        if element_id not in ctx.moved_sources:
+            ctx.affected[element_id] = element_id in supported_elsewhere
+    return ctx, [c for c in chunks if c.locator in to_extract]
 
 
 def ingest(
@@ -116,6 +224,7 @@ def ingest(
     meta_writer: MetaWriter | None = None,
     created_by: str = "system",
     on_progress: ProgressCallback | None = None,
+    adjudicator: Adjudicator | None = None,
 ) -> IngestResult:
     """Register the document version and store a changeset for review. Nothing is published here."""
     identity = identify_document(text, methodology, filename=filename)
@@ -126,31 +235,22 @@ def ingest(
     if registered.already_ingested:
         return IngestResult(identity, registered, None, None, 0)
 
+    version: VersionContext | None = None
     to_extract = chunks
     if registered.previous is not None:  # new version: only new or modified chunks are re-extracted
-        old_rows = session.scalars(
-            select(ChunkRow).where(ChunkRow.document_version_id == registered.previous.id)
-        ).all()
-        old = [Chunk(r.locator, "", [], r.text, r.position) for r in old_rows]
-        for c in old:
-            c.title = next((n.title for n in chunks if n.locator == c.locator), "")
-        changed = {
-            d.new.locator
-            for d in diff_chunks(old, chunks)
-            if d.new is not None and d.change in (ChunkChange.ADDED, ChunkChange.MODIFIED)
-        }
-        to_extract = [c for c in chunks if c.locator in changed]
+        version, to_extract = _version_context(session, identity, registered.previous, chunks)
 
-    existing_skills, existing_nodes = _existing(session)
     composition, _, proposed = propose(
         identity,
         to_extract,
         extractor,
         methodology,
         meta_writer,
-        existing_skills,
-        existing_nodes,
+        load_existing(session),
         on_progress,
+        adjudicator,
+        version,
+        registered.document.authority_rank,
     )
     changeset = save_changeset(
         session, tenant_id, proposed, document_version_id=registered.version.id, created_by=created_by

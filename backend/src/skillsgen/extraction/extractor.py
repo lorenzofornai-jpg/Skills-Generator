@@ -89,9 +89,11 @@ def extract_document(
     chunks: list[Chunk],
     extractor: Extractor,
     on_progress: ProgressCallback | None = None,
+    known_activities: list[str] | None = None,
 ) -> list[ExtractedChunk]:
-    """Extract chunk by chunk, feeding the activities found so far to keep naming consistent."""
-    ctx = ExtractionContext(identity)
+    """Extract chunk by chunk, feeding the activities found so far (and those of existing skills) to keep
+    naming consistent across chunks and documents."""
+    ctx = ExtractionContext(identity, list(known_activities or []))
     results: list[ExtractedChunk] = []
     todo = [c for c in chunks if not c.skipped]
     for i, chunk in enumerate(todo):

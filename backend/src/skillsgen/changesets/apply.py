@@ -158,18 +158,47 @@ class _Applier:
             .limit(1)
         )
 
-    def _link_sources(self, element_id: UUID, sources: list[dict[str, str]]) -> None:
+    def _link_sources(
+        self, element_id: UUID, sources: list[dict[str, str]], support: str = "supports"
+    ) -> None:
         for src in sources:
             chunk = self._find_chunk(src)
             if chunk is None:
                 continue
-            exists = self.s.scalar(
-                select(ElementSource.id).where(
+            row = self.s.scalar(
+                select(ElementSource).where(
                     ElementSource.element_id == element_id, ElementSource.chunk_id == chunk.id
                 )
             )
-            if exists is None:
-                self.s.add(ElementSource(tenant_id=self.tenant_id, element_id=element_id, chunk_id=chunk.id))
+            if row is None:
+                self.s.add(
+                    ElementSource(
+                        tenant_id=self.tenant_id, element_id=element_id, chunk_id=chunk.id, support=support
+                    )
+                )
+            else:
+                row.support = support
+        self.s.flush()
+
+    def _sources_of_document(self, element_id: UUID, document_code: str) -> list[ElementSource]:
+        return list(
+            self.s.scalars(
+                select(ElementSource)
+                .join(Chunk, Chunk.id == ElementSource.chunk_id)
+                .join(DocumentVersion, DocumentVersion.id == Chunk.document_version_id)
+                .join(Document, Document.id == DocumentVersion.document_id)
+                .where(ElementSource.element_id == element_id, Document.code == document_code)
+            )
+        )
+
+    def _apply_sources(self, element_id: UUID, payload: dict[str, Any]) -> None:
+        """Link payload sources; `replace_document` first drops older sources of that document."""
+        code = payload.get("replace_document")
+        if code:
+            for row in self._sources_of_document(element_id, code):
+                self.s.delete(row)
+            self.s.flush()
+        self._link_sources(element_id, payload.get("sources", []))
 
     def _link_entities(self, element_id: UUID, payload: dict[str, Any]) -> None:
         groups = (
@@ -291,7 +320,7 @@ class _Applier:
 
     def update_element_source(self, op: Operation) -> None:
         assert op.target_id is not None
-        self._link_sources(op.target_id, op.payload.get("sources", []))
+        self._apply_sources(op.target_id, op.payload)
         element = self.s.get(SkillElement, op.target_id)
         if element is not None:
             self.touched.setdefault(element.skill_id, set()).add("source_update")
@@ -329,6 +358,12 @@ class _Applier:
             element.locked = bool(p["locked"])
         elif self.cs.origin is ChangesetOrigin.USER:
             element.locked = True
+        if "sources" in p or "replace_document" in p:
+            self._apply_sources(element.id, p)
+        if p.get("deprecate"):
+            element.status = ElementStatus.DEPRECATED
+            self.touched.setdefault(element.skill_id, set()).add(element.kind)
+            return
         content_changed = any(k in p for k in ("text", "structured", "section", "kind"))
         kind = element.kind if content_changed else "reword"
         if content_changed and "structured" not in p and element.kind in DECISIONAL_KINDS:
@@ -342,6 +377,31 @@ class _Applier:
             raise ValueError("Element not found")
         element.status = ElementStatus.DEPRECATED
         self.touched.setdefault(element.skill_id, set()).add(element.kind)
+
+    def resolve_conflict(self, op: Operation) -> None:
+        """Approved conflict: `resolution` says which statement wins. The losing sources are kept with
+        support="contradicts", so the disagreement stays visible and auditable."""
+        assert op.target_id is not None
+        element = self.s.get(SkillElement, op.target_id)
+        if element is None:
+            raise ValueError("Element not found")
+        p = op.payload
+        candidate = p["candidate"]
+        if p.get("resolution") == "candidate":
+            candidate_docs = {s["document_code"] for s in candidate.get("sources", [])}
+            for row in self.s.scalars(select(ElementSource).where(ElementSource.element_id == element.id)):
+                chunk = self.s.get(Chunk, row.chunk_id)
+                version = self.s.get(DocumentVersion, chunk.document_version_id) if chunk else None
+                doc = self.s.get(Document, version.document_id) if version else None
+                if doc is not None and doc.code not in candidate_docs:
+                    row.support = "contradicts"
+            element.text = candidate["text"]
+            element.structured = candidate.get("structured")
+            self._link_sources(element.id, candidate.get("sources", []))
+            self.touched.setdefault(element.skill_id, set()).add(element.kind)
+        else:
+            self._link_sources(element.id, candidate.get("sources", []), support="contradicts")
+            self.touched.setdefault(element.skill_id, set()).add("source_update")
 
     def rename_node(self, op: Operation) -> None:
         assert op.target_id is not None
@@ -393,6 +453,7 @@ HANDLERS = {
     # a suggestion reaches apply only after explicit human approval: it is then applied like an update
     OpType.SUGGEST_ELEMENT_CHANGE: _Applier.update_element,
     OpType.DEPRECATE_ELEMENT: _Applier.deprecate_element,
+    OpType.FLAG_CONFLICT: _Applier.resolve_conflict,
     OpType.RENAME_NODE: _Applier.rename_node,
 }
 

@@ -1,20 +1,32 @@
-"""Turn a composition + taxonomy proposal into a changeset, reusing what already exists.
+"""Turn a composition + taxonomy proposal into a changeset, reconciling it with what already exists.
 
-M1 reconciliation is name-level: a draft skill whose title matches an existing skill (fuzzy) enriches it
-instead of creating a duplicate; elements whose text already exists only add a source. The full
-element-level matching of docs/architecture.md (embeddings + LLM adjudication) arrives in M2.
+1. Each draft skill finds its target: an existing skill with the same activity name, or the existing skill
+   that already holds most of its elements (content match). Otherwise it is created.
+2. Each element of a matched skill is compared with that skill's elements (matching + adjudicator) and the
+   decision matrix turns the judgement into an operation: source update, modification (or suggestion if
+   locked), conflict between sources, or addition.
+3. For a new version of a document: elements whose chunk did not change get their sources moved to the new
+   version automatically; elements whose chunk changed or disappeared and were not matched become obsolete.
 """
 
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
-from rapidfuzz import fuzz
 
 from skillsgen.changesets.operations import OpType
 from skillsgen.domain.models import ChangesetOrigin, Decision, Risk
 from skillsgen.methodology import Methodology
-from skillsgen.skills import Composition, DraftElement, activity_similarity
+from skillsgen.reconciliation import MatchClass, MatchOutcome, decide
+from skillsgen.reconciliation.matching import (
+    Adjudicator,
+    ElementView,
+    ExistingRef,
+    HeuristicAdjudicator,
+    best_match,
+)
+from skillsgen.skills import Composition, DraftElement, DraftSource, SkillDraft, activity_similarity
 from skillsgen.taxonomy import TaxonomyProposal
 
 
@@ -22,6 +34,10 @@ class ExistingElement(BaseModel):
     id: UUID
     section: str
     text: str
+    kind: str = "item"
+    structured: dict[str, Any] | None = None
+    locked: bool = False
+    source_versions: dict[str, str] = Field(default_factory=dict)  # document code -> version
 
 
 class ExistingSkill(BaseModel):
@@ -63,10 +79,236 @@ class ProposedChangeset(BaseModel):
         return sum(1 for o in self.operations if o.op_type is op_type)
 
 
-def _match(title: str, candidates: list[tuple[str, Any]], threshold: int) -> Any | None:
+@dataclass
+class VersionContext:
+    """New version of an already ingested document."""
+
+    document_code: str
+    # elements whose chunk is unchanged: their sources move to the new version
+    moved_sources: dict[UUID, list[DraftSource]] = field(default_factory=dict)
+    # elements whose chunk was modified or removed -> supported by other documents too?
+    affected: dict[UUID, bool] = field(default_factory=dict)
+
+
+@dataclass
+class SourceContext:
+    document_code: str
+    authority_rank: int = 50
+    ranks: dict[str, int] = field(default_factory=dict)  # authority rank of every known document
+
+
+def _match_by_name(title: str, candidates: list[tuple[str, Any]], threshold: int) -> Any | None:
     scored = [(activity_similarity(title, name), obj) for name, obj in candidates]
     best = max(scored, key=lambda x: x[0], default=None)
     return best[1] if best and best[0] >= threshold else None
+
+
+def _view(el: DraftElement) -> ElementView:
+    return ElementView(
+        section=el.section.value,
+        kind=el.kind,
+        text=el.text,
+        structured=el.structured,
+        documents=frozenset(s.document_code for s in el.sources),
+    )
+
+
+def _refs(skill: ExistingSkill) -> list[ExistingRef]:
+    return [
+        ExistingRef(
+            id=e.id,
+            skill_id=skill.id,
+            view=ElementView(e.section, e.kind, e.text, e.structured, frozenset(e.source_versions)),
+            locked=e.locked,
+            source_versions=e.source_versions,
+        )
+        for e in skill.elements
+    ]
+
+
+def _match_by_content(
+    draft: SkillDraft, skills: list[ExistingSkill], threshold: float
+) -> ExistingSkill | None:
+    """The existing skill that already contains at least half of the draft's elements."""
+    best: tuple[int, ExistingSkill] | None = None
+    for skill in skills:
+        pool = _refs(skill)
+        hits = 0
+        for el in draft.elements:
+            m = best_match(_view(el), pool, set())
+            if m and m[1] >= threshold:
+                hits += 1
+        if hits and (best is None or hits > best[0]):
+            best = (hits, skill)
+    if best and best[0] * 2 >= len(draft.elements):
+        return best[1]
+    return None
+
+
+class _Builder:
+    def __init__(
+        self,
+        m: Methodology,
+        adjudicator: Adjudicator,
+        sources: SourceContext,
+        version: VersionContext | None,
+    ) -> None:
+        self.m = m
+        self.adjudicator = adjudicator
+        self.sources = sources
+        self.version = version
+        self.review = float(m.reconciliation.get("review_threshold", 0.75))
+        self.high_risk: set[str] = set(m.reconciliation.get("high_risk_kinds", []))
+        self.ops: list[ProposedOperation] = []
+        self.matched: set[UUID] = set()
+        self.stats: dict[str, int] = {}
+
+    def add(self, **kw: Any) -> None:
+        self.ops.append(ProposedOperation(seq=len(self.ops) + 1, **kw))
+        key = kw["op_type"].value
+        self.stats[key] = self.stats.get(key, 0) + 1
+
+    def add_element(self, el: DraftElement, target: dict[str, str], rationale: str) -> None:
+        self.add(
+            op_type=OpType.ADD_ELEMENT,
+            target_type="element",
+            payload={**el.model_dump(mode="json"), **target},
+            risk=Risk.HIGH if el.kind in self.high_risk else Risk.LOW,
+            confidence=el.confidence,
+            rationale=rationale,
+        )
+
+    def _rank(self, docs: list[str] | set[str] | frozenset[str]) -> int:
+        return max((self.sources.ranks.get(d, 50) for d in docs), default=0)
+
+    def reconcile_element(self, el: DraftElement, skill: ExistingSkill, pool: list[ExistingRef]) -> None:
+        view = _view(el)
+        if el.structured and "invoke_skill" in el.structured:
+            # orchestration step of a composite skill: only new phases matter
+            if any(r.view.text.lower() == el.text.lower() for r in pool):
+                return
+            self.add_element(el, {"skill_id": str(skill.id)}, f"Nuova fase per {skill.code}")
+            return
+        found = best_match(view, pool, self.matched)
+        if found is None or found[1] < self.review - 0.15:
+            self.add_element(el, {"skill_id": str(skill.id)}, f"Nuovo elemento per {skill.code}")
+            return
+        existing, similarity = found
+        judgement = self.adjudicator.judge(view, existing, similarity)
+        if judgement.match_class is MatchClass.NEW:
+            self.add_element(el, {"skill_id": str(skill.id)}, f"Nuovo elemento per {skill.code}")
+            return
+        self.matched.add(existing.id)
+        outcome = MatchOutcome(
+            judgement.match_class, existing.view.kind, existing.locked, judgement.confidence
+        )
+        proposed = decide(outcome, self.m)
+        if proposed.op_type is None:
+            return
+        sources = [s.model_dump() for s in el.sources]
+        same_doc = self.sources.document_code in existing.source_versions
+        replace = {"replace_document": self.sources.document_code} if same_doc else {}
+        rationale = f"{judgement.rationale} ({judgement.match_class.value}, similarità {similarity:.2f})"
+        before = {"text": existing.view.text, "structured": existing.view.structured}
+
+        if proposed.op_type is OpType.UPDATE_ELEMENT_SOURCE:
+            payload: dict[str, Any] = {"sources": sources, **replace}
+            before_data: dict[str, Any] | None = None
+        elif proposed.op_type is OpType.FLAG_CONFLICT:
+            cand_rank, ex_rank = self._rank(view.documents), self._rank(existing.view.documents)
+            take_new = cand_rank >= ex_rank and not existing.locked
+            ex_docs = ", ".join(sorted(existing.view.documents)) or "modifica manuale"
+            reason = (
+                f"{', '.join(sorted(view.documents))} (autorevolezza {cand_rank}) contro "
+                f"{ex_docs} (autorevolezza {ex_rank})"
+            )
+            payload = {
+                "candidate": {
+                    "text": el.text,
+                    "structured": el.structured,
+                    "kind": el.kind,
+                    "sources": sources,
+                },
+                "candidate_rank": cand_rank,
+                "existing_rank": ex_rank,
+                "existing_sources": existing.source_versions,
+                "recommendation": "candidate" if take_new else "existing",
+                "resolution": "candidate" if take_new else "existing",
+                "changed_fields": judgement.changed_fields,
+            }
+            rationale = f"{judgement.rationale}. {reason}"
+            before_data = before
+        elif proposed.op_type is OpType.DEPRECATE_ELEMENT:
+            payload, before_data = {"reason": judgement.rationale}, before
+        else:  # UPDATE_ELEMENT or SUGGEST_ELEMENT_CHANGE
+            payload = {"text": el.text, "structured": el.structured, "sources": sources, **replace}
+            before_data = before
+            if existing.locked:
+                rationale = f"Elemento bloccato: solo suggerimento. {rationale}"
+        self.add(
+            op_type=proposed.op_type,
+            target_type="element",
+            target_id=existing.id,
+            payload=payload,
+            before=before_data,
+            risk=proposed.risk,
+            decision=proposed.decision,
+            confidence=judgement.confidence,
+            rationale=rationale,
+        )
+
+    def version_ops(self, elements_by_id: dict[UUID, ExistingRef]) -> None:
+        if self.version is None:
+            return
+        code = self.version.document_code
+        for element_id, new_sources in self.version.moved_sources.items():
+            if element_id in self.matched:
+                continue
+            self.add(
+                op_type=OpType.UPDATE_ELEMENT_SOURCE,
+                target_type="element",
+                target_id=element_id,
+                payload={"sources": [s.model_dump() for s in new_sources], "replace_document": code},
+                risk=Risk.LOW,
+                decision=Decision.AUTO_APPROVED,
+                confidence=1.0,
+                rationale="Brano invariato nella nuova versione: fonte aggiornata",
+            )
+        for element_id, other_support in self.version.affected.items():
+            if element_id in self.matched or element_id not in elements_by_id:
+                continue
+            existing = elements_by_id[element_id]
+            outcome = MatchOutcome(
+                MatchClass.SOURCE_REMOVED, existing.view.kind, existing.locked, 1.0, other_support
+            )
+            proposed = decide(outcome, self.m)
+            if proposed.op_type is None:  # still supported by other documents: drop only this source
+                self.add(
+                    op_type=OpType.UPDATE_ELEMENT_SOURCE,
+                    target_type="element",
+                    target_id=element_id,
+                    payload={"sources": [], "replace_document": code},
+                    risk=Risk.LOW,
+                    decision=Decision.AUTO_APPROVED,
+                    confidence=1.0,
+                    rationale=f"Non più presente in {code}, ma confermato da altre fonti",
+                )
+                continue
+            payload: dict[str, Any] = {"reason": f"Non più presente nella nuova versione di {code}"}
+            if proposed.op_type is OpType.SUGGEST_ELEMENT_CHANGE:
+                payload["deprecate"] = True
+            self.add(
+                op_type=proposed.op_type,
+                target_type="element",
+                target_id=element_id,
+                payload=payload,
+                before={"text": existing.view.text},
+                risk=proposed.risk,
+                decision=proposed.decision,
+                confidence=1.0,
+                rationale=payload["reason"]
+                + (" (elemento bloccato: solo suggerimento)" if existing.locked else ""),
+            )
 
 
 def build_changeset(
@@ -76,29 +318,35 @@ def build_changeset(
     *,
     existing_skills: list[ExistingSkill] | None = None,
     existing_nodes: list[ExistingNode] | None = None,
+    adjudicator: Adjudicator | None = None,
+    sources: SourceContext | None = None,
+    version: VersionContext | None = None,
 ) -> ProposedChangeset:
     existing_skills = existing_skills or []
     existing_nodes = existing_nodes or []
     threshold = int(methodology.composition.get("activity_merge_threshold", 88))
-    high_risk: set[str] = set(methodology.reconciliation.get("high_risk_kinds", []))
-    ops: list[ProposedOperation] = []
+    b = _Builder(
+        methodology,
+        adjudicator or HeuristicAdjudicator(methodology),
+        sources or SourceContext(composition.document_code),
+        version,
+    )
 
-    def add(**kw: Any) -> None:
-        ops.append(ProposedOperation(seq=len(ops) + 1, **kw))
+    # --- skill targets: by activity name, then by content
+    matched_skill: dict[str, ExistingSkill] = {}
+    for s in composition.skills:
+        hit = _match_by_name(s.title, [(e.title, e) for e in existing_skills], threshold)
+        if hit is None and existing_skills:
+            hit = _match_by_content(s, existing_skills, b.review)
+        if hit is not None and hit not in matched_skill.values():
+            matched_skill[s.ref] = hit
 
     # --- nodes (root matched by name; children follow their skill)
     node_ids: dict[str, UUID] = {}
     roots = [(n.name, n) for n in existing_nodes if n.parent_id is None]
-    skill_by_ref = {s.ref: s for s in composition.skills}
-    matched_skill: dict[str, ExistingSkill] = {}
-    for s in composition.skills:
-        hit = _match(s.title, [(e.title, e) for e in existing_skills], threshold)
-        if hit is not None:
-            matched_skill[s.ref] = hit
-
     for node in taxonomy.nodes:
         if node.parent_ref is None:
-            hit = _match(node.name, roots, threshold)
+            hit = _match_by_name(node.name, roots, threshold)
             if hit is not None:
                 node_ids[node.ref] = hit.id
                 continue
@@ -113,7 +361,7 @@ def build_changeset(
                 parent = {"parent_id": str(node_ids[node.parent_ref])}
             else:
                 parent = {"parent_ref": node.parent_ref}
-        add(
+        b.add(
             op_type=OpType.CREATE_NODE,
             target_type="node",
             target_ref=node.ref,
@@ -123,17 +371,18 @@ def build_changeset(
         )
 
     # --- skills and elements
-    for ref, skill in skill_by_ref.items():
-        node_ref = taxonomy.skill_node[ref]
-        existing = matched_skill.get(ref)
+    all_refs: dict[UUID, ExistingRef] = {r.id: r for s in existing_skills for r in _refs(s)}
+    for skill in composition.skills:
+        existing = matched_skill.get(skill.ref)
         if existing is None:
+            node_ref = taxonomy.skill_node[skill.ref]
             node_target = (
                 {"node_id": str(node_ids[node_ref])} if node_ref in node_ids else {"node_ref": node_ref}
             )
-            add(
+            b.add(
                 op_type=OpType.CREATE_SKILL,
                 target_type="skill",
-                target_ref=ref,
+                target_ref=skill.ref,
                 payload={
                     **skill.model_dump(mode="json", exclude={"elements", "ref", "warnings"}),
                     **node_target,
@@ -142,51 +391,32 @@ def build_changeset(
                 rationale="; ".join(skill.warnings) or "Nuova attività estratta",
             )
             for el in skill.elements:
-                _add_element(add, el, {"skill_ref": ref}, high_risk)
+                b.add_element(el, {"skill_ref": skill.ref}, "Estratto dal documento")
             continue
-
+        pool = _refs(existing)
         for el in skill.elements:
-            same = next(
-                (
-                    e
-                    for e in existing.elements
-                    if e.section == el.section.value and fuzz.ratio(e.text.lower(), el.text.lower()) >= 95
-                ),
-                None,
-            )
-            if same is not None:
-                add(
-                    op_type=OpType.UPDATE_ELEMENT_SOURCE,
-                    target_type="element",
-                    target_id=same.id,
-                    payload={"sources": [s.model_dump() for s in el.sources]},
-                    risk=Risk.LOW,
-                    confidence=1.0,
-                    rationale=f"Elemento già presente in {existing.code}: aggiunta fonte",
-                )
-            else:
-                _add_element(
-                    add, el, {"skill_id": str(existing.id)}, high_risk, f"Arricchisce {existing.code}"
-                )
+            b.reconcile_element(el, existing, pool)
 
-    n_new = sum(1 for o in ops if o.op_type is OpType.CREATE_SKILL)
-    n_el = sum(1 for o in ops if o.op_type is OpType.ADD_ELEMENT)
-    summary = (
-        f"{composition.document_code}: {n_new} nuove skills, {len(matched_skill)} skills arricchite, "
-        f"{n_el} nuovi elementi"
-    )
+    b.version_ops(all_refs)
+
+    st = b.stats
+    parts = [
+        f"{st.get('create_skill', 0)} nuove skills",
+        f"{len(matched_skill)} skills esistenti coinvolte",
+        f"{st.get('add_element', 0)} nuovi elementi",
+    ]
+    for key, label in (
+        ("update_element", "modifiche"),
+        ("suggest_element_change", "suggerimenti su elementi bloccati"),
+        ("flag_conflict", "conflitti tra fonti"),
+        ("deprecate_element", "elementi obsoleti"),
+        ("update_element_source", "aggiornamenti di fonte"),
+    ):
+        if st.get(key):
+            parts.append(f"{st[key]} {label}")
     existing_refs: dict[str, UUID] = {**node_ids, **{r: e.id for r, e in matched_skill.items()}}
-    return ProposedChangeset(summary=summary, operations=ops, existing_refs=existing_refs)
-
-
-def _add_element(
-    add: Any, el: DraftElement, target: dict[str, str], high_risk: set[str], rationale: str = ""
-) -> None:
-    add(
-        op_type=OpType.ADD_ELEMENT,
-        target_type="element",
-        payload={**el.model_dump(mode="json"), **target},
-        risk=Risk.HIGH if el.kind in high_risk else Risk.LOW,
-        confidence=el.confidence,
-        rationale=rationale or "Estratto dal documento",
+    return ProposedChangeset(
+        summary=f"{composition.document_code}: " + ", ".join(parts),
+        operations=b.ops,
+        existing_refs=existing_refs,
     )
