@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/features/index.tsx"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx","./src/ui.tsx","./src/features/review/ReviewPages.tsx","./src/features/skills/SkillEditorPage.tsx","./src/features/skills/SkillsListPage.tsx","./src/features/taxonomy/TaxonomyPage.tsx","./src/features/uploads/UploadsPage.tsx"],"version":"5.9.3"}

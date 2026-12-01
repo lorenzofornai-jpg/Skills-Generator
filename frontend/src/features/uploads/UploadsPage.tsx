@@ -1,0 +1,178 @@
+import { useEffect, useState, type DragEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { api, type Job } from "../../api";
+import { Badge, Empty, ErrorBox, PageHead, formatDate } from "../../ui";
+
+const JOB_LABELS: Record<Job["status"], string> = {
+  queued: "in coda",
+  running: "estrazione",
+  done: "completato",
+  duplicate: "già caricato",
+  failed: "errore",
+};
+
+function JobRow({ job }: { job: Job }) {
+  const qc = useQueryClient();
+  const active = job.status === "queued" || job.status === "running";
+  const { data } = useQuery({
+    queryKey: ["job", job.id],
+    queryFn: () => api.job(job.id),
+    initialData: job,
+    refetchInterval: (q) => (q.state.data && ["queued", "running"].includes(q.state.data.status) ? 1000 : false),
+  });
+  const current = data ?? job;
+  useEffect(() => {
+    if (!active && current.status === "done") {
+      qc.invalidateQueries({ queryKey: ["documents"] });
+      qc.invalidateQueries({ queryKey: ["changesets"] });
+    }
+  }, [current.status, active, qc]);
+  const pct = current.total ? Math.round((current.done / current.total) * 100) : 0;
+  return (
+    <tr>
+      <td>{current.filename}</td>
+      <td>
+        <Badge
+          value={current.status === "done" ? "applied" : current.status === "failed" ? "rejected" : "pending"}
+          label={JOB_LABELS[current.status]}
+        />
+        {current.status === "running" && (
+          <div className="progress" title={`${current.done}/${current.total} brani`}>
+            <div style={{ width: `${pct}%` }} />
+          </div>
+        )}
+      </td>
+      <td className="small">
+        {current.message}
+        {current.status === "running" && current.total > 0 && ` · ${current.done}/${current.total} brani`}
+      </td>
+      <td>{current.changeset_id && <Link to={`/review/${current.changeset_id}`}>Rivedi →</Link>}</td>
+    </tr>
+  );
+}
+
+export function UploadsPage() {
+  const qc = useQueryClient();
+  const [file, setFile] = useState<File | null>(null);
+  const [golden, setGolden] = useState<File | null>(null);
+  const [over, setOver] = useState(false);
+  const docs = useQuery({ queryKey: ["documents"], queryFn: api.documents });
+  const jobs = useQuery({ queryKey: ["jobs"], queryFn: api.jobs });
+  const upload = useMutation({
+    mutationFn: () => api.upload(file!, golden),
+    onSuccess: () => {
+      setFile(null);
+      setGolden(null);
+      qc.invalidateQueries({ queryKey: ["jobs"] });
+    },
+  });
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setOver(false);
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  };
+
+  return (
+    <>
+      <PageHead
+        title="Caricamenti"
+        subtitle="Ogni documento caricato genera un changeset da rivedere: nulla viene pubblicato senza approvazione."
+      />
+      <div className="panel">
+        <div
+          className={`drop ${over ? "over" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={onDrop}
+        >
+          <p>
+            <b>Trascina qui un documento</b> (SOP, policy, manuale: .md, .txt, .pdf, .docx, .pptx)
+          </p>
+          <input type="file" style={{ maxWidth: 360 }} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          {file && <p className="small">Selezionato: {file.name}</p>}
+        </div>
+        <details style={{ marginTop: 12 }}>
+          <summary className="small muted">Opzioni avanzate: estrazione di riferimento (golden YAML) al posto dell'LLM</summary>
+          <input type="file" accept=".yaml,.yml" onChange={(e) => setGolden(e.target.files?.[0] ?? null)} />
+        </details>
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className="primary" disabled={!file || upload.isPending} onClick={() => upload.mutate()}>
+            {upload.isPending ? "Invio…" : "Carica ed estrai"}
+          </button>
+          <ErrorBox error={upload.error} />
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <h2>Elaborazioni recenti</h2>
+        </div>
+        {jobs.data?.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Stato</th>
+                <th>Esito</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {jobs.data.map((j) => (
+                <JobRow key={j.id} job={j} />
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <Empty>Nessuna elaborazione in questa sessione del server.</Empty>
+        )}
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <h2>Documenti</h2>
+        </div>
+        <ErrorBox error={docs.error} />
+        {docs.data?.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>Codice</th>
+                <th>Titolo</th>
+                <th>Tipo</th>
+                <th>Autorevolezza</th>
+                <th>Versioni</th>
+              </tr>
+            </thead>
+            <tbody>
+              {docs.data.map((d) => (
+                <tr key={d.id}>
+                  <td>
+                    <code>{d.code || "—"}</code>
+                  </td>
+                  <td>{d.title}</td>
+                  <td>{d.doc_type}</td>
+                  <td>{d.authority_rank}</td>
+                  <td className="small">
+                    {d.versions.map((v) => (
+                      <div key={v.version + v.uploaded_at}>
+                        v{v.version} · {v.chunks} brani · {formatDate(v.uploaded_at)}
+                      </div>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          !docs.isLoading && <Empty>Nessun documento caricato.</Empty>
+        )}
+      </div>
+    </>
+  );
+}

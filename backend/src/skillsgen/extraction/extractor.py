@@ -4,6 +4,7 @@
 replays a reference extraction (evals, demos, offline runs).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -80,18 +81,27 @@ class ExtractedChunk:
     extraction: ChunkExtraction
 
 
+ProgressCallback = Callable[[int, int], None]
+
+
 def extract_document(
-    identity: DocumentIdentity, chunks: list[Chunk], extractor: Extractor
+    identity: DocumentIdentity,
+    chunks: list[Chunk],
+    extractor: Extractor,
+    on_progress: ProgressCallback | None = None,
 ) -> list[ExtractedChunk]:
     """Extract chunk by chunk, feeding the activities found so far to keep naming consistent."""
     ctx = ExtractionContext(identity)
     results: list[ExtractedChunk] = []
-    for chunk in chunks:
-        if chunk.skipped:
-            continue
+    todo = [c for c in chunks if not c.skipped]
+    for i, chunk in enumerate(todo):
+        if on_progress:
+            on_progress(i, len(todo))
         extraction = extractor.extract(chunk, ctx)
         for el in extraction.elements:
             if el.activity not in ctx.known_activities:
                 ctx.known_activities.append(el.activity)
         results.append(ExtractedChunk(chunk, extraction))
+    if on_progress:
+        on_progress(len(todo), len(todo))
     return results

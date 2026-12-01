@@ -1,0 +1,161 @@
+"""Upload documents (background ingestion with progress) and list documents with their versions."""
+
+import tempfile
+import threading
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from pydantic import BaseModel
+from sqlalchemy import func, select
+
+from skillsgen.api.deps import FactoryDep, MethodologyDep, SessionDep, TenantDep, UserDep
+from skillsgen.api.jobs import Job, jobs
+from skillsgen.core.config import get_settings
+from skillsgen.domain.models import Chunk, Document, DocumentVersion
+from skillsgen.extraction import Extractor, GoldenExtractor, LLMExtractor
+from skillsgen.ingestion import to_markdown
+from skillsgen.ingestion.converters import UnsupportedFormatError
+from skillsgen.methodology import Methodology
+from skillsgen.skills import llm_meta_writer, mapping_meta_writer
+from skillsgen.skills.composer import MetaWriter
+from skillsgen.workers.pipeline import ingest
+
+router = APIRouter(prefix="/api", tags=["documents"])
+
+
+class VersionOut(BaseModel):
+    version: str
+    uploaded_at: datetime
+    chunks: int
+
+
+class DocumentOut(BaseModel):
+    id: UUID
+    code: str
+    title: str
+    doc_type: str
+    authority_rank: int
+    versions: list[VersionOut]
+
+
+@router.get("/documents", response_model=list[DocumentOut])
+def list_documents(session: SessionDep) -> list[DocumentOut]:
+    out = []
+    for doc in session.scalars(select(Document).order_by(Document.code)):
+        rows = session.execute(
+            select(DocumentVersion.version_label, DocumentVersion.created_at, func.count(Chunk.id))
+            .outerjoin(Chunk, Chunk.document_version_id == DocumentVersion.id)
+            .where(DocumentVersion.document_id == doc.id)
+            .group_by(DocumentVersion.id)
+            .order_by(DocumentVersion.created_at.desc())
+        ).all()
+        out.append(
+            DocumentOut(
+                id=doc.id,
+                code=doc.code,
+                title=doc.title,
+                doc_type=doc.doc_type.value,
+                authority_rank=doc.authority_rank,
+                versions=[VersionOut(version=v, uploaded_at=t, chunks=n) for v, t, n in rows],
+            )
+        )
+    return out
+
+
+def _extractor(m: Methodology, golden_yaml: bytes | None) -> tuple[Extractor, MetaWriter | None]:
+    if golden_yaml is not None:
+        with tempfile.NamedTemporaryFile(suffix=".yaml", delete=False) as f:
+            f.write(golden_yaml)
+        golden = GoldenExtractor(Path(f.name))
+        return golden, mapping_meta_writer(golden.metadata)
+    key = get_settings().anthropic_api_key
+    if not key:
+        raise HTTPException(
+            400,
+            "Nessun estrattore disponibile: configura SKILLSGEN_ANTHROPIC_API_KEY "
+            "oppure allega un'estrazione di riferimento (golden YAML).",
+        )
+    from skillsgen.llm import AnthropicClient
+
+    client = AnthropicClient(key)
+    return LLMExtractor(client, m), llm_meta_writer(client, m)
+
+
+def _run_job(
+    job: Job,
+    factory: FactoryDep,
+    tenant: UUID,
+    text: str,
+    extractor: Extractor,
+    meta_writer: MetaWriter | None,
+    m: Methodology,
+    user: str,
+) -> None:
+    jobs.update(job.id, status="running", message="Estrazione in corso")
+    try:
+        with factory() as session:
+            result = ingest(
+                session,
+                tenant,
+                text,
+                job.filename,
+                extractor,
+                m,
+                meta_writer,
+                created_by=user,
+                on_progress=lambda done, total: jobs.update(job.id, done=done, total=total),
+            )
+            if result.changeset is None:
+                jobs.update(job.id, status="duplicate", message="Questa versione è già stata caricata")
+                return
+            jobs.update(
+                job.id,
+                status="done",
+                message=result.changeset.summary,
+                changeset_id=result.changeset.id,
+            )
+    except Exception as exc:  # reported to the UI; the transaction is rolled back
+        jobs.update(job.id, status="failed", message=f"{type(exc).__name__}: {exc}")
+
+
+@router.post("/documents", response_model=Job, status_code=202)
+async def upload_document(
+    factory: FactoryDep,
+    tenant: TenantDep,
+    m: MethodologyDep,
+    user: UserDep,
+    file: Annotated[UploadFile, File()],
+    golden: Annotated[UploadFile | None, File()] = None,
+) -> Job:
+    """Starts ingestion in the background; poll GET /api/jobs/{id}. The result is a changeset in review."""
+    name = file.filename or "documento.md"
+    content = await file.read()
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / name
+        path.write_bytes(content)
+        try:
+            text = to_markdown(path)
+        except (UnsupportedFormatError, UnicodeDecodeError) as exc:
+            raise HTTPException(415, str(exc)) from exc
+    extractor, meta_writer = _extractor(m, await golden.read() if golden else None)
+    job = jobs.create(name)
+    threading.Thread(
+        target=_run_job, args=(job, factory, tenant, text, extractor, meta_writer, m, user), daemon=True
+    ).start()
+    return job
+
+
+@router.get("/jobs", response_model=list[Job])
+def list_jobs() -> list[Job]:
+    return jobs.recent()
+
+
+@router.get("/jobs/{job_id}", response_model=Job)
+def get_job(job_id: UUID) -> Job:
+    job = jobs.get(job_id)
+    if job is None:
+        raise HTTPException(404, "Job non trovato")
+    return job

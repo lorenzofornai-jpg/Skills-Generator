@@ -330,6 +330,7 @@ def llm_meta_writer(client: LLMClient, methodology: Methodology) -> MetaWriter:
 
 __all__ = [
     "PROCESS_ACTIVITY",
+    "SECTION_PREFIX",
     "Composition",
     "DraftElement",
     "DraftSource",

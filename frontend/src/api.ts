@@ -1,0 +1,248 @@
+// Typed client for the Skills Generator REST API.
+
+export type Section =
+  | "scope"
+  | "prerequisites"
+  | "procedure"
+  | "rules"
+  | "outputs"
+  | "exceptions"
+  | "controls"
+  | "related"
+  | "resources"
+  | "glossary";
+
+export interface SourceRef {
+  document_code: string;
+  version: string;
+  locator: string;
+}
+
+export interface Element {
+  key: string;
+  section: Section;
+  kind: string;
+  text: string;
+  structured: Record<string, unknown> | null;
+  locked: boolean;
+  confidence: number;
+  sources: SourceRef[];
+}
+
+export interface NodeRef {
+  code: string;
+  name: string;
+  path: string;
+}
+
+export interface SkillDocument {
+  code: string;
+  name: string;
+  title: string;
+  type: string;
+  status: string;
+  version: string;
+  owner: string;
+  trigger_description: string;
+  confidence: number;
+  primary_node: NodeRef;
+  secondary_nodes: NodeRef[];
+  methodology_version: string;
+  elements: Element[];
+  resources: string[];
+}
+
+export interface SkillDetail {
+  document: SkillDocument;
+  trigger_tests: string[];
+  locked_fields: string[];
+  markdown: string;
+  versions: { version: string; published_at: string; changelog: string; created_by: string | null }[];
+}
+
+export interface SkillListItem {
+  code: string;
+  title: string;
+  type: string;
+  status: string;
+  version: string;
+  node_code: string | null;
+  node_name: string | null;
+  elements: number;
+  locked_elements: number;
+  confidence: number;
+  updated_at: string;
+  score: number | null;
+}
+
+export interface TaxonomyNode {
+  code: string;
+  name: string;
+  description: string;
+  parent_code: string | null;
+  depth: number;
+  path: string;
+  skills: number;
+  aliases: string[];
+  locked_fields: string[];
+}
+
+export type Decision = "pending" | "approved" | "auto_approved" | "rejected";
+export type Risk = "low" | "high";
+
+export interface Counts {
+  total: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  applied: number;
+  high_risk_pending: number;
+}
+
+export interface ChangesetView {
+  id: string;
+  origin: string;
+  status: string;
+  summary: string;
+  created_by: string;
+  created_at: string;
+  document: string | null;
+  counts: Counts;
+}
+
+export interface OperationView {
+  id: string;
+  seq: number;
+  op_type: string;
+  target_type: string;
+  group: string;
+  label: string;
+  payload: Record<string, unknown>;
+  before: Record<string, unknown> | null;
+  risk: Risk;
+  decision: Decision;
+  confidence: number;
+  rationale: string;
+  applied: boolean;
+}
+
+export interface ChangesetDetail extends ChangesetView {
+  operations: OperationView[];
+}
+
+export interface Job {
+  id: string;
+  filename: string;
+  status: "queued" | "running" | "done" | "duplicate" | "failed";
+  done: number;
+  total: number;
+  message: string;
+  changeset_id: string | null;
+  created_at: string;
+}
+
+export interface DocumentOut {
+  id: string;
+  code: string;
+  title: string;
+  doc_type: string;
+  authority_rank: number;
+  versions: { version: string; uploaded_at: string; chunks: number }[];
+}
+
+export interface Methodology {
+  version: string;
+  skill: { sections: { id: Section; heading: string; numbered: boolean }[] };
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const USER_KEY = "skillsgen.user";
+
+export function currentUser(): string {
+  try {
+    return localStorage.getItem(USER_KEY) || "utente";
+  } catch {
+    return "utente";
+  }
+}
+
+export function setCurrentUser(name: string): void {
+  try {
+    localStorage.setItem(USER_KEY, name);
+  } catch {
+    /* storage unavailable: keep default */
+  }
+}
+
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const init: RequestInit = { method, headers: { "X-User": currentUser() } };
+  if (body instanceof FormData) {
+    init.body = body;
+  } else if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    (init.headers as Record<string, string>)["Content-Type"] = "application/json";
+  }
+  const res = await fetch(url, init);
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const data = await res.json();
+      detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  const type = res.headers.get("content-type") || "";
+  return (type.includes("application/json") ? res.json() : res.text()) as Promise<T>;
+}
+
+export const api = {
+  methodology: () => request<Methodology>("GET", "/api/methodology"),
+  documents: () => request<DocumentOut[]>("GET", "/api/documents"),
+  upload: (file: File, golden?: File | null) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (golden) form.append("golden", golden);
+    return request<Job>("POST", "/api/documents", form);
+  },
+  jobs: () => request<Job[]>("GET", "/api/jobs"),
+  job: (id: string) => request<Job>("GET", `/api/jobs/${id}`),
+  changesets: (status?: string) =>
+    request<ChangesetView[]>("GET", `/api/changesets${status ? `?status=${status}` : ""}`),
+  changeset: (id: string) => request<ChangesetDetail>("GET", `/api/changesets/${id}`),
+  decide: (id: string, body: { decision: Decision; operation_ids?: string[]; only_risk?: Risk }) =>
+    request<{ changed: number }>("POST", `/api/changesets/${id}/decisions`, body),
+  apply: (id: string, approveAll: boolean) =>
+    request<{ applied: number; pending: number; created_skills: string[]; updated_skills: string[]; status: string }>(
+      "POST",
+      `/api/changesets/${id}/apply`,
+      { approve_all: approveAll },
+    ),
+  skills: (params: { q?: string; node?: string } = {}) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]);
+    return request<SkillListItem[]>("GET", `/api/skills${qs.toString() ? `?${qs}` : ""}`);
+  },
+  skill: (code: string) => request<SkillDetail>("GET", `/api/skills/${code}`),
+  skillVersion: (code: string, version: string) =>
+    request<string>("GET", `/api/skills/${code}/versions/${version}`),
+  patchSkill: (code: string, body: Partial<Pick<SkillDocument, "title" | "trigger_description" | "owner">> & {
+    trigger_tests?: string[];
+  }) => request<{ version: string }>("PATCH", `/api/skills/${code}`, body),
+  patchElement: (code: string, key: string, body: Partial<Pick<Element, "text" | "section" | "kind" | "locked">>) =>
+    request<{ version: string }>("PATCH", `/api/skills/${code}/elements/${key}`, body),
+  addElement: (code: string, body: { section: Section; text: string; kind?: string }) =>
+    request<{ version: string }>("POST", `/api/skills/${code}/elements`, body),
+  deleteElement: (code: string, key: string) =>
+    request<{ version: string }>("DELETE", `/api/skills/${code}/elements/${key}`),
+  taxonomy: () => request<TaxonomyNode[]>("GET", "/api/taxonomy"),
+  renameNode: (code: string, name: string) => request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, { name }),
+};

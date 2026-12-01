@@ -6,6 +6,7 @@ from skillsgen.extraction.extractor import (
     Extractor,
     GoldenExtractor,
     LLMExtractor,
+    ProgressCallback,
     extract_document,
 )
 
@@ -15,5 +16,6 @@ __all__ = [
     "Extractor",
     "GoldenExtractor",
     "LLMExtractor",
+    "ProgressCallback",
     "extract_document",
 ]

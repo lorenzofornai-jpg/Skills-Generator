@@ -13,15 +13,18 @@ from skillsgen.changesets.builder import ProposedChangeset
 from skillsgen.changesets.operations import OpType
 from skillsgen.domain.models import (
     Changeset,
+    ChangesetOrigin,
     ChangesetStatus,
     Chunk,
     Decision,
     Document,
     DocumentVersion,
     ElementSource,
+    ElementStatus,
     Entity,
     EntityKind,
     EntityLink,
+    NodeAlias,
     Operation,
     Section,
     Skill,
@@ -38,6 +41,7 @@ from skillsgen.skills.versioning import next_version
 
 REF_KEYS = {"skill_ref": "skill_id", "node_ref": "node_id", "parent_ref": "parent_id"}
 APPROVED = {Decision.APPROVED, Decision.AUTO_APPROVED}
+DECISIONAL_KINDS = {"rule", "threshold", "control"}
 
 
 def save_changeset(
@@ -83,6 +87,7 @@ def save_changeset(
                 target_type=op.target_type,
                 target_id=op.target_id,
                 payload={**payload, **({"target_ref": op.target_ref} if op.target_ref else {})},
+                before=op.before,
                 risk=op.risk,
                 decision=op.decision,
                 confidence=op.confidence,
@@ -262,6 +267,7 @@ class _Applier:
             text=p["text"],
             structured=self._resolve_invocation(p.get("structured")),
             confidence=p.get("confidence", 0.0),
+            locked=self.cs.origin is ChangesetOrigin.USER,
             methodology_version=self.m.version,
         )
         self.s.add(element)
@@ -289,6 +295,67 @@ class _Applier:
         element = self.s.get(SkillElement, op.target_id)
         if element is not None:
             self.touched.setdefault(element.skill_id, set()).add("source_update")
+
+    def update_skill(self, op: Operation) -> None:
+        """Human edit of skill metadata: edited fields become locked."""
+        assert op.target_id is not None
+        skill = self.s.get(Skill, op.target_id)
+        if skill is None:
+            raise ValueError("Skill not found")
+        fields = op.payload.get("fields", {})
+        for name in ("title", "trigger_description", "trigger_tests", "owner"):
+            if name in fields:
+                setattr(skill, name, fields[name])
+        if op.payload.get("lock", True):
+            skill.locked_fields = sorted(set(skill.locked_fields or []) | set(fields))
+        self.touched.setdefault(skill.id, set()).add("reword")
+
+    def update_element(self, op: Operation) -> None:
+        """Human edit (or approved suggestion) of an element. Human edits lock the element."""
+        assert op.target_id is not None
+        element = self.s.get(SkillElement, op.target_id)
+        if element is None:
+            raise ValueError("Element not found")
+        p = op.payload
+        if "text" in p:
+            element.text = p["text"]
+        if "structured" in p:
+            element.structured = p["structured"]
+        if "section" in p:
+            element.section = Section(p["section"])
+        if "kind" in p:
+            element.kind = p["kind"]
+        if "locked" in p:
+            element.locked = bool(p["locked"])
+        elif self.cs.origin is ChangesetOrigin.USER:
+            element.locked = True
+        content_changed = any(k in p for k in ("text", "structured", "section", "kind"))
+        kind = element.kind if content_changed else "reword"
+        if content_changed and "structured" not in p and element.kind in DECISIONAL_KINDS:
+            kind = "reword"  # wording of a rule without changing its condition
+        self.touched.setdefault(element.skill_id, set()).add(kind)
+
+    def deprecate_element(self, op: Operation) -> None:
+        assert op.target_id is not None
+        element = self.s.get(SkillElement, op.target_id)
+        if element is None:
+            raise ValueError("Element not found")
+        element.status = ElementStatus.DEPRECATED
+        self.touched.setdefault(element.skill_id, set()).add(element.kind)
+
+    def rename_node(self, op: Operation) -> None:
+        assert op.target_id is not None
+        node = self.s.get(TaxonomyNode, op.target_id)
+        if node is None:
+            raise ValueError("Node not found")
+        new_name = op.payload["name"]
+        if new_name != node.name:
+            self.s.add(
+                NodeAlias(tenant_id=self.tenant_id, node_id=node.id, alias=node.name, reason="former_name")
+            )
+            node.name = new_name
+            if self.cs.origin is ChangesetOrigin.USER:
+                node.locked_fields = sorted(set(node.locked_fields or []) | {"name"})
 
     # ---------------------------------------------------------------- publish
 
@@ -321,6 +388,12 @@ HANDLERS = {
     OpType.CREATE_SKILL: _Applier.create_skill,
     OpType.ADD_ELEMENT: _Applier.add_element,
     OpType.UPDATE_ELEMENT_SOURCE: _Applier.update_element_source,
+    OpType.UPDATE_SKILL: _Applier.update_skill,
+    OpType.UPDATE_ELEMENT: _Applier.update_element,
+    # a suggestion reaches apply only after explicit human approval: it is then applied like an update
+    OpType.SUGGEST_ELEMENT_CHANGE: _Applier.update_element,
+    OpType.DEPRECATE_ELEMENT: _Applier.deprecate_element,
+    OpType.RENAME_NODE: _Applier.rename_node,
 }
 
 
@@ -360,6 +433,11 @@ def apply_changeset(
         op.applied_at = datetime.now(UTC)
         result.applied += 1
     applier.publish(result)
-    changeset.status = ChangesetStatus.APPLIED if result.pending == 0 else ChangesetStatus.IN_REVIEW
+    if result.pending:
+        changeset.status = ChangesetStatus.IN_REVIEW
+    elif ops and all(op.decision is Decision.REJECTED for op in ops):
+        changeset.status = ChangesetStatus.REJECTED
+    else:
+        changeset.status = ChangesetStatus.APPLIED
     session.flush()
     return result

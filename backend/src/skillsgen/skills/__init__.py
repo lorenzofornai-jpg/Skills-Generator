@@ -1,6 +1,7 @@
 """Skill composition, rendering (SKILL.md / JSON) and export (Agent Skills zip)."""
 
 from skillsgen.skills.composer import (
+    SECTION_PREFIX,
     Composition,
     DraftElement,
     DraftSource,
@@ -16,6 +17,7 @@ from skillsgen.skills.composer import (
 from skillsgen.skills.renderer import render_skill_md
 
 __all__ = [
+    "SECTION_PREFIX",
     "Composition",
     "DraftElement",
     "DraftSource",

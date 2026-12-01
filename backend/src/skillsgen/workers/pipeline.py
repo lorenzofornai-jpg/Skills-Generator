@@ -16,7 +16,7 @@ from skillsgen.changesets import (
 )
 from skillsgen.domain.models import Changeset, SkillElement
 from skillsgen.domain.models import Chunk as ChunkRow
-from skillsgen.extraction import Extractor, extract_document
+from skillsgen.extraction import Extractor, ProgressCallback, extract_document
 from skillsgen.ingestion import (
     Chunk,
     ChunkChange,
@@ -60,8 +60,9 @@ def propose(
     meta_writer: MetaWriter | None = None,
     existing_skills: list[ExistingSkill] | None = None,
     existing_nodes: list[ExistingNode] | None = None,
+    on_progress: ProgressCallback | None = None,
 ) -> tuple[Composition, TaxonomyProposal, ProposedChangeset]:
-    extracted = extract_document(identity, chunks, extractor)
+    extracted = extract_document(identity, chunks, extractor, on_progress)
     composition = compose_skills(identity, extracted, methodology, meta_writer)
     taxonomy = bootstrap_taxonomy(composition)
     changeset = build_changeset(
@@ -114,6 +115,7 @@ def ingest(
     methodology: Methodology,
     meta_writer: MetaWriter | None = None,
     created_by: str = "system",
+    on_progress: ProgressCallback | None = None,
 ) -> IngestResult:
     """Register the document version and store a changeset for review. Nothing is published here."""
     identity = identify_document(text, methodology, filename=filename)
@@ -141,7 +143,14 @@ def ingest(
 
     existing_skills, existing_nodes = _existing(session)
     composition, _, proposed = propose(
-        identity, to_extract, extractor, methodology, meta_writer, existing_skills, existing_nodes
+        identity,
+        to_extract,
+        extractor,
+        methodology,
+        meta_writer,
+        existing_skills,
+        existing_nodes,
+        on_progress,
     )
     changeset = save_changeset(
         session, tenant_id, proposed, document_version_id=registered.version.id, created_by=created_by

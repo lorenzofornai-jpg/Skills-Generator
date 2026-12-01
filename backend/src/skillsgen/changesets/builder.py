@@ -45,6 +45,7 @@ class ProposedOperation(BaseModel):
     target_ref: str | None = None  # new object created in this changeset
     target_id: UUID | None = None  # existing object
     payload: dict[str, Any] = Field(default_factory=dict)
+    before: dict[str, Any] | None = None  # previous values, for audit and rollback
     risk: Risk = Risk.HIGH
     decision: Decision = Decision.PENDING
     confidence: float = 0.0

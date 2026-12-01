@@ -1,23 +1,76 @@
-import { NavLink, Route, Routes } from "react-router-dom";
-import { features } from "./features";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { api, currentUser, setCurrentUser } from "./api";
+import { ReviewDetailPage, ReviewListPage } from "./features/review/ReviewPages";
+import { SkillEditorPage } from "./features/skills/SkillEditorPage";
+import { SkillsListPage } from "./features/skills/SkillsListPage";
+import { TaxonomyPage } from "./features/taxonomy/TaxonomyPage";
+import { UploadsPage } from "./features/uploads/UploadsPage";
+import { Empty, PageHead } from "./ui";
+
+function Placeholder({ title, text }: { title: string; text: string }) {
+  return (
+    <>
+      <PageHead title={title} />
+      <Empty>{text}</Empty>
+    </>
+  );
+}
 
 export function App() {
+  const [user, setUser] = useState(currentUser());
+  const pending = useQuery({
+    queryKey: ["changesets", "in_review"],
+    queryFn: () => api.changesets("in_review"),
+    refetchInterval: 15000,
+  });
+  const toReview = pending.data?.length ?? 0;
+
   return (
-    <div style={{ display: "flex", minHeight: "100vh", fontFamily: "system-ui, sans-serif" }}>
-      <nav style={{ width: 220, padding: 16, borderRight: "1px solid #ddd" }}>
-        <h2 style={{ fontSize: 18 }}>Skills Generator</h2>
-        {features.map((f) => (
-          <div key={f.path} style={{ margin: "8px 0" }}>
-            <NavLink to={f.path}>{f.label}</NavLink>
-          </div>
-        ))}
+    <div className="layout">
+      <nav className="sidebar">
+        <div className="brand">
+          Skills Generator
+          <small>process skills per agenti AI</small>
+        </div>
+        <NavLink to="/uploads">Caricamenti</NavLink>
+        <NavLink to="/review">
+          Revisione {toReview > 0 && <span className="pill">{toReview}</span>}
+        </NavLink>
+        <NavLink to="/taxonomy">Tassonomia</NavLink>
+        <NavLink to="/skills">Skills</NavLink>
+        <NavLink to="/mcp-profiles">Profili MCP</NavLink>
+        <NavLink to="/improvement">Miglioramento</NavLink>
+        <div className="spacer" />
+        <label htmlFor="user">Utente (firma delle modifiche)</label>
+        <input
+          id="user"
+          value={user}
+          onChange={(e) => {
+            setUser(e.target.value);
+            setCurrentUser(e.target.value);
+          }}
+        />
       </nav>
-      <main style={{ flex: 1, padding: 24 }}>
+      <main>
         <Routes>
-          {features.map((f) => (
-            <Route key={f.path} path={f.path} element={<f.Page />} />
-          ))}
-          <Route path="*" element={<p>Seleziona una sezione.</p>} />
+          <Route path="/" element={<Navigate to="/skills" replace />} />
+          <Route path="/uploads" element={<UploadsPage />} />
+          <Route path="/review" element={<ReviewListPage />} />
+          <Route path="/review/:id" element={<ReviewDetailPage />} />
+          <Route path="/taxonomy" element={<TaxonomyPage />} />
+          <Route path="/skills" element={<SkillsListPage />} />
+          <Route path="/skills/:code" element={<SkillEditorPage />} />
+          <Route
+            path="/mcp-profiles"
+            element={<Placeholder title="Profili MCP" text="Configurazione per Claude.ai, ChatGPT, Copilot Studio, n8n e LLaMA: milestone M3." />}
+          />
+          <Route
+            path="/improvement"
+            element={<Placeholder title="Auto-miglioramento" text="Proposte, eval e approvazioni della metodologia: milestone M4." />}
+          />
+          <Route path="*" element={<Empty>Pagina non trovata.</Empty>} />
         </Routes>
       </main>
     </div>

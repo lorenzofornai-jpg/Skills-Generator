@@ -47,7 +47,14 @@ class PostgresSkillStore:
                 .group_by(SkillElement.skill_id)
                 .subquery()
             )
-            doc = Skill.title + literal(" ") + Skill.trigger_description
+            # trigger tests are example requests written to find the skill: they belong in the index
+            doc = (
+                Skill.title
+                + literal(" ")
+                + Skill.trigger_description
+                + literal(" ")
+                + func.coalesce(cast(Skill.trigger_tests, String), "")
+            )
             q = cast(literal(query), String)
             # both legs in [0, 1]; ts_rank normalization 32 maps rank to rank / (rank + 1)
             score = (

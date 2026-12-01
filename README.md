@@ -68,8 +68,13 @@ skillsgen export skills.zip               # skills pubblicate in formato Agent S
 - MCP (stdio, client locali): `skillsgen-mcp`
 
 ```bash
-cd frontend && npm install && npm run dev
+cd frontend && npm install && npm run dev      # sviluppo: http://localhost:5173 (proxy verso :8000)
+npm run build                                  # produzione: servito da FastAPI su http://localhost:8000
 ```
+
+Ogni modifica fatta dall'interfaccia è un changeset di origine `user`, già approvato dal suo autore: crea una
+nuova versione della skill e **blocca** l'elemento modificato, che i caricamenti successivi non sovrascriveranno
+(riceverà solo suggerimenti). Il lucchetto nell'editor sblocca o blocca un elemento.
 
 ## Milestone
 
@@ -77,7 +82,9 @@ cd frontend && npm install && npm run dev
   - ✅ pipeline backend: identità e versioni dei documenti, chunking con locator, diff tra versioni, estrazione
     con Claude (output strutturato), composizione delle skills, tassonomia iniziale, changeset, approvazione,
     pubblicazione con snapshot, store Postgres per MCP, export Agent Skills, CLI
-  - ⏳ API REST di revisione e editor nel frontend
+  - ✅ API REST e interfaccia: caricamento con avanzamento, revisione per operazione (approva / respingi, per
+    gruppo o per rischio), tassonomia con rinomina (alias), editor delle skills per sezioni ed elementi con
+    blocco, fonti, condizioni delle regole, storico delle versioni, vista SKILL.md, export
 - **M2** riconciliazione e revisione dei changeset
 - **M3** server MCP e profili per piattaforma (Claude.ai, ChatGPT, Copilot Studio, n8n, LLaMA)
 - **M4** tassonomia emergente completa e auto-miglioramento
