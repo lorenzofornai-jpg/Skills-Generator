@@ -1,0 +1,37 @@
+# Reference extraction of samples/documents/SOP-SUP-001_rev1.2.md (output language: italiano)
+document_code: SOP-SUP-001
+version: "1.2"
+chunks:
+  "§2.1":
+    - {section: scope, kind: item, scope: process, activity: Gestire onboarding fornitori, text: "Descrive come un nuovo fornitore viene richiesto, verificato, qualificato e attivato in SAP S/4HANA per poter ricevere ordini (POL-PROC-001, SOP-FIN-001 §7.3.2)."}
+  "§2.2":
+    - {section: scope, kind: item, scope: process, activity: Gestire onboarding fornitori, text: "Tutti i nuovi fornitori di beni e servizi di tutte le sedi; la riattivazione di fornitori bloccati per inattività segue la stessa procedura. Escluse le società del gruppo."}
+  "§3":
+    - {section: glossary, kind: role, scope: process, activity: Gestire onboarding fornitori, text: "Vendor Master Team: esegue lo screening KYC, crea e attiva l'anagrafica fornitore."}
+    - {section: glossary, kind: role, scope: process, activity: Gestire onboarding fornitori, text: "Compliance Officer: decide sugli esiti positivi dello screening e sui paesi ad alto rischio."}
+  "§4.1":
+    - {section: procedure, kind: step, activity: Qualificare nuovo fornitore, text: "Verificare sull'Approved Vendor List che nessun fornitore attivo possa coprire il fabbisogno.", actors: [Buyer]}
+    - {section: procedure, kind: step, activity: Qualificare nuovo fornitore, text: "Compilare il modulo New Supplier Request in Coupa e inviarlo al Vendor Master team.", actors: [Buyer], systems: [Coupa]}
+    - {section: rules, kind: rule, activity: Qualificare nuovo fornitore, text: "Le richieste senza giustificazione di business sono respinte dal Vendor Master Team.", structured: {condition: {field: business_justification_provided, op: eq, value: false}, outcome: "Respingere la richiesta"}}
+  "§4.2":
+    - {section: procedure, kind: step, activity: Qualificare nuovo fornitore, text: "Il fornitore carica: visura camerale emessa da non più di 6 mesi, certificato IVA, certificazioni ISO, coordinate bancarie su carta intestata, consenso GDPR, questionario ESG e accettazione del Codice di Condotta Fornitori.", actors: [Fornitore], systems: [SAP Business Network]}
+    - {section: rules, kind: rule, activity: Qualificare nuovo fornitore, text: "Le registrazioni incomplete ricevono un sollecito automatico dopo 5 giorni lavorativi e vengono chiuse dopo 20."}
+  "§4.3":
+    - {section: procedure, kind: step, activity: Qualificare nuovo fornitore, text: "Eseguire lo screening su Refinitiv World-Check di fornitore, amministratori e titolari effettivi (sanzioni, AML, anticorruzione, persone politicamente esposte).", actors: [Vendor Master team], systems: [Refinitiv World-Check]}
+    - {section: rules, kind: rule, activity: Qualificare nuovo fornitore, text: "Ogni potenziale esito positivo dello screening va al Compliance Officer, che decide entro 3 giorni lavorativi.", structured: {condition: {field: screening_hit, op: eq, value: true}, outcome: "Escalation al Compliance Officer (decisione entro 3 gg)"}}
+    - {section: rules, kind: rule, activity: Qualificare nuovo fornitore, text: "Fornitori di paesi ad alto rischio: due diligence rafforzata e approvazione del Compliance Officer in ogni caso.", structured: {condition: {field: supplier_country_high_risk, op: eq, value: true}, outcome: "Due diligence rafforzata + approvazione Compliance Officer"}}
+    - {section: rules, kind: control, activity: Qualificare nuovo fornitore, text: "Validare le coordinate bancarie con una telefonata al fornitore usando un numero da fonte indipendente, mai quello dell'email di registrazione."}
+  "§4.4":
+    - {section: procedure, kind: step, activity: Qualificare nuovo fornitore, text: "Per i fornitori di materiali diretti la Qualità valuta la capacità (revisione documentale o audit in loco per componenti critici).", actors: [Quality team]}
+    - {section: rules, kind: threshold, activity: Qualificare nuovo fornitore, text: "Punteggio ESG sotto 40: il fornitore non può essere attivato.", structured: {condition: {field: esg_score, op: lt, value: 40}, outcome: "Attivazione non consentita"}}
+    - {section: rules, kind: threshold, activity: Qualificare nuovo fornitore, text: "Punteggio ESG tra 40 e 60: attivazione con piano di miglioramento obbligatorio rivisto dopo 12 mesi.", structured: {condition: {all: [{field: esg_score, op: gte, value: 40}, {field: esg_score, op: lte, value: 60}]}, outcome: "Attivazione con piano di miglioramento"}}
+  "§4.5":
+    - {section: procedure, kind: step, activity: Qualificare nuovo fornitore, text: "Creare l'anagrafica fornitore in SAP con stato «Pending».", actors: [Vendor Master team], systems: [SAP S/4HANA]}
+    - {section: procedure, kind: step, activity: Qualificare nuovo fornitore, text: "Il VP Procurement approva l'attivazione: lo stato diventa «Active» (ZK) e il fornitore entra nell'Approved Vendor List; il Buyer viene notificato.", actors: [VP Procurement]}
+  "§5":
+    - {section: rules, kind: rule, activity: Qualificare nuovo fornitore, text: "Tempi obiettivo: 10 giorni lavorativi per onboarding standard, 20 per fornitori internazionali o nuovi sul mercato, 3 per la decisione di Compliance."}
+  "§6":
+    - {section: rules, kind: rule, activity: Qualificare nuovo fornitore, text: "I documenti di onboarding (screening, documenti, approvazioni) sono conservati 10 anni nell'archivio anagrafiche."}
+metadata:
+  __process__:
+    trigger_description: "Usa questa skill per una visione d'insieme dell'onboarding e della qualifica dei fornitori Nexora: ruoli, perimetro e skill da eseguire."

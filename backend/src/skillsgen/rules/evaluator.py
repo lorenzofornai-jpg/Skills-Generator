@@ -45,7 +45,7 @@ def _leaf(cond: Condition, facts: dict[str, Any], missing: set[str]) -> bool | N
     if not found:
         missing.add(cond.field)
         return None
-    target = cond.value
+    target: Any = cond.value
     try:
         match cond.op:
             case "eq":

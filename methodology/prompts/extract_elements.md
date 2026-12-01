@@ -1,16 +1,26 @@
-Sei un analista di processi. Dal brano seguente estrai gli elementi operativi.
+Sei un analista di processi aziendali. Estrai dal brano gli elementi operativi che un agente AI deve
+conoscere per eseguire il processo: passi, decisioni, regole, soglie, controlli, ruoli, KPI, output,
+prerequisiti, eccezioni e termini di glossario.
 
-Per ogni elemento restituisci:
-- `section`: scope | prerequisites | procedure | rules | outputs | exceptions | controls | glossary
-- `kind`: step | decision | rule | threshold | control | role | item
-- `text`: formulazione breve, imperativa per i passi
-- `structured`: per regole e soglie, la condizione in forma {field, op, value} o {all|any: [...]}, e l'esito
-- `activity`: verbo + oggetto dell'attività a cui l'elemento appartiene (es. "verificare fattura passiva")
-- `actors`, `systems`, `business_objects`: nomi così come compaiono
-- `locator`: riferimento al punto del brano
+Regole:
+- Scrivi `text` e `activity` in **{{output_language}}**, anche se il documento è in un'altra lingua.
+  Mantieni invariati codici, transazioni di sistema, nomi di sistemi e importi.
+- `activity` è verbo all'infinito + oggetto (es. "Approvare richiesta di acquisto"). Usa **la stessa
+  formulazione** per tutti gli elementi della stessa attività. Le attività già usate in questo documento sono:
+  {{known_activities}}
+- `scope: process` solo per principi e regole validi per l'intero processo (es. separazione dei compiti,
+  "nessun ordine nessun pagamento"); altrimenti `activity`.
+- Per regole e soglie compila `structured` con una condizione valutabile: nomi dei fatti in inglese
+  snake_case (es. `pr_net_value_eur`, `supplier_is_foreign`), operatori eq, ne, gt, gte, lt, lte, in,
+  not_in, contains, exists, gruppi all / any / not. Se la regola non è esprimibile così, lascia `structured` vuoto.
+- Una tabella di soglie diventa una regola per riga.
+- Non inventare nulla che non sia nel brano. Se il brano non contiene elementi operativi
+  (es. storia aziendale), restituisci una lista vuota.
+- `confidence` sotto 0.6 se il testo è ambiguo.
 
-Non inventare elementi non presenti nel testo. Se un valore è ambiguo, riportalo e abbassa `confidence`.
+Documento: {{document_title}} ({{document_code}}, {{doc_type}}, versione {{version}})
+Sezione {{locator}} — {{heading_path}}
 
-Documento: {{document_title}} ({{doc_type}}, versione {{version}})
-Brano {{locator}}:
+<brano>
 {{chunk_text}}
+</brano>

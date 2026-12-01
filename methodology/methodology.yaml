@@ -45,6 +45,35 @@ sources:
     event_log: 30
     other: 10
 
+ingestion:
+  max_chunk_chars: 6000
+  # Sections with these titles carry no operational content (matched case-insensitively, by prefix)
+  skip_sections:
+    - table of contents
+    - document control
+    - revision history
+    - distribution list
+    - related documents
+    - references
+  # Document code prefix -> doc_type, e.g. SOP-FIN-001
+  code_prefixes:
+    SOP: sop
+    POL: policy
+    MAN: manual
+    GL: guideline
+    GDL: guideline
+    BCP: manual
+    ARC: architecture
+
+extraction:
+  max_tokens: 8000
+  output_language: italiano
+
+composition:
+  # rapidfuzz token_set_ratio (0-100) above which two activity names are the same activity
+  activity_merge_threshold: 88
+  first_skill_version: "0.1.0"
+
 reconciliation:
   auto_merge_threshold: 0.92
   review_threshold: 0.75
@@ -68,8 +97,9 @@ taxonomy:
 
 search:
   hybrid_weights: {semantic: 0.6, lexical: 0.4}
+  lexical_weights: {trigram: 0.7, fulltext: 0.3}  # used until embeddings are enabled
   rerank: true
-  no_match_threshold: 0.35
+  no_match_threshold: 0.2   # lexical-only scores; raise to ~0.35 when embeddings are enabled
   default_top_k: 5
 
 models:
@@ -114,3 +144,4 @@ prompts:
   extract_elements: prompts/extract_elements.md
   adjudicate_match: prompts/adjudicate_match.md
   name_node: prompts/name_node.md
+  write_trigger: prompts/write_trigger.md

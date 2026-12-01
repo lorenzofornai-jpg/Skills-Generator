@@ -11,6 +11,16 @@
 | Pubblicazione | `skills`, `changesets` | applica le operazioni, crea nuove versioni (semver) e changelog |
 | Esposizione | `mcp`, `api`, `search` | server MCP e API REST con profili per piattaforma |
 
+## Stato M1 e limiti noti
+
+- **Riconciliazione per nome** (non ancora per elemento): una skill con lo stesso titolo di una esistente
+  (stesso verbo, nomi simili) la arricchisce; gli elementi con testo quasi identico aggiungono solo la fonte.
+  Elementi simili ma riformulati vengono ancora aggiunti come nuovi: la riconciliazione completa qui sotto è M2.
+- **Tassonomia iniziale semplice**: un nodo processo per documento e un nodo per attività. Le fasi intermedie
+  e la riorganizzazione emergente sono M4.
+- **Ordine delle fasi nella skill composita**: ordine di comparsa nel documento.
+- **Ricerca solo lessicale** (pg_trgm + full-text): la parte semantica con embeddings arriva in M3.
+
 ## Riconciliazione per elemento
 
 1. **Identità del documento**: codice, titolo, metadati, somiglianza → nuovo documento o nuova versione.

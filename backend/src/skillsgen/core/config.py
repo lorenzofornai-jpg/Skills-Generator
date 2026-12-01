@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SKILLSGEN_", env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://skillsgen:skillsgen@localhost:5432/skillsgen"
+    # Single-tenant installs and development; multi-tenant requests carry their own tenant
+    default_tenant_id: str = "00000000-0000-0000-0000-000000000001"
 
     s3_endpoint: str = "http://localhost:9000"
     s3_bucket: str = "skillsgen"

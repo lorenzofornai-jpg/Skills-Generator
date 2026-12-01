@@ -1,0 +1,115 @@
+from uuid import uuid4
+
+from skillsgen.changesets import (
+    ExistingElement,
+    ExistingNode,
+    ExistingSkill,
+    OpType,
+    build_changeset,
+)
+from skillsgen.domain.models import Risk, SkillType
+from skillsgen.domain.schemas import ChunkExtraction, ExtractedElement
+from skillsgen.extraction import GoldenExtractor, LLMExtractor, extract_document
+from skillsgen.ingestion import chunk_markdown, identify_document
+from skillsgen.skills import activity_similarity, compose_skills, mapping_meta_writer
+from skillsgen.taxonomy import bootstrap_taxonomy
+from tests.conftest import GOLDEN, SAMPLES
+
+
+def _sup(methodology):
+    text = (SAMPLES / "SOP-SUP-001_rev1.2.md").read_text()
+    ident = identify_document(text, methodology)
+    golden = GoldenExtractor(GOLDEN / "SOP-SUP-001_rev1.2.yaml")
+    extracted = extract_document(ident, chunk_markdown(text, methodology), golden)
+    return ident, compose_skills(ident, extracted, methodology, mapping_meta_writer(golden.metadata))
+
+
+def test_activity_similarity_requires_same_verb():
+    assert activity_similarity("Creare richiesta di acquisto", "Approvare richiesta di acquisto") == 0
+    assert activity_similarity("Creare richiesta di acquisto", "Creare una richiesta di acquisto") >= 88
+    assert activity_similarity("Registrare entrata merci", "Registrare entrata servizi") < 88
+
+
+def test_composition_groups_by_activity_and_builds_composite(methodology):
+    _, comp = _sup(methodology)
+    titles = {s.title: s for s in comp.skills}
+    assert set(titles) == {"Qualificare nuovo fornitore", "Supplier Onboarding and Qualification"}
+    activity = titles["Qualificare nuovo fornitore"]
+    assert activity.type is SkillType.PROCEDURAL
+    assert [e.key for e in activity.elements if e.section.value == "procedure"][:2] == ["S1", "S2"]
+    assert all(e.sources and e.sources[0].document_code == "SOP-SUP-001" for e in activity.elements)
+    composite = comp.composite
+    assert composite is not None and composite.invokes == [activity.ref]
+    assert composite.trigger_description.startswith("Usa questa skill per una visione d'insieme")
+    # process-level elements (scope, roles) live in the composite
+    assert any(e.section.value == "glossary" for e in composite.elements)
+
+
+def test_initial_changeset_creates_nodes_skills_elements(methodology):
+    _, comp = _sup(methodology)
+    cs = build_changeset(comp, bootstrap_taxonomy(comp), methodology)
+    assert cs.count(OpType.CREATE_NODE) == 2
+    assert cs.count(OpType.CREATE_SKILL) == 2
+    assert cs.count(OpType.ADD_ELEMENT) == sum(len(s.elements) for s in comp.skills)
+    rules = [o for o in cs.operations if o.op_type is OpType.ADD_ELEMENT and o.payload["kind"] == "threshold"]
+    assert rules and all(o.risk is Risk.HIGH for o in rules)
+    assert [o.seq for o in cs.operations] == list(range(1, len(cs.operations) + 1))
+
+
+def test_changeset_enriches_existing_skill_instead_of_duplicating(methodology):
+    _, comp = _sup(methodology)
+    node_id, skill_id, el_id = uuid4(), uuid4(), uuid4()
+    existing = ExistingSkill(
+        id=skill_id,
+        code="SK-0010",
+        title="Qualificare nuovo fornitore",
+        primary_node_id=node_id,
+        elements=[
+            ExistingElement(
+                id=el_id,
+                section="procedure",
+                text="Compilare il modulo New Supplier Request in Coupa e inviarlo al Vendor Master team.",
+            )
+        ],
+    )
+    cs = build_changeset(
+        comp,
+        bootstrap_taxonomy(comp),
+        methodology,
+        existing_skills=[existing],
+        existing_nodes=[ExistingNode(id=uuid4(), name="Procure to Pay Process", parent_id=None)],
+    )
+    assert cs.count(OpType.CREATE_SKILL) == 1  # only the new composite
+    source_updates = [o for o in cs.operations if o.op_type is OpType.UPDATE_ELEMENT_SOURCE]
+    assert [o.target_id for o in source_updates] == [el_id]
+    added = [o for o in cs.operations if o.op_type is OpType.ADD_ELEMENT and o.payload.get("skill_id")]
+    assert added and all(o.payload["skill_id"] == str(skill_id) for o in added)
+    activity_ref = next(s.ref for s in comp.skills if s.title == "Qualificare nuovo fornitore")
+    assert cs.existing_refs[activity_ref] == skill_id
+
+
+class RecordingLLM:
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def structured(self, prompt, schema, **kw):
+        self.prompts.append(prompt)
+        return ChunkExtraction(
+            elements=[
+                ExtractedElement(
+                    section="procedure", kind="step", text="Fare X", activity=f"Fare X {len(self.prompts)}"
+                )
+            ]
+        )
+
+
+def test_llm_extractor_fills_prompt_and_propagates_activities(methodology):
+    text = (SAMPLES / "SOP-SUP-001_rev1.2.md").read_text()
+    ident = identify_document(text, methodology)
+    llm = RecordingLLM()
+    extract_document(ident, chunk_markdown(text, methodology), LLMExtractor(llm, methodology))
+    assert len(llm.prompts) == 10  # operational chunks only
+    first, second = llm.prompts[0], llm.prompts[1]
+    assert "SOP-SUP-001" in first and "§2.1" in first and "{{" not in first
+    assert "(nessuna)" in first
+    assert "Fare X 1" in second  # activities found so far are fed to later chunks

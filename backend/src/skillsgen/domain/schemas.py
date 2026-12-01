@@ -14,7 +14,8 @@ class Condition(BaseModel):
 
     field: str | None = None
     op: Operator | None = None
-    value: Any = None
+    # typed (not Any): strict structured outputs need a JSON type for every field
+    value: bool | int | float | str | list[str] | list[float] | None = None
     all: list["Condition"] | None = None
     any: list["Condition"] | None = None
     not_: "Condition | None" = Field(default=None, alias="not")
@@ -76,6 +77,50 @@ class SkillDocument(BaseModel):
 
     def section(self, section: Section) -> list[Element]:
         return [e for e in self.elements if e.section == section]
+
+
+ElementKind = Literal[
+    "step",
+    "decision",
+    "rule",
+    "threshold",
+    "control",
+    "role",
+    "kpi",
+    "output",
+    "prerequisite",
+    "exception",
+    "term",
+    "item",
+]
+
+
+class ExtractedElement(BaseModel):
+    """One operational element extracted from a chunk (LLM structured output)."""
+
+    section: Section
+    kind: ElementKind
+    text: str = Field(description="Short statement; imperative for steps; in the output language")
+    activity: str = Field(
+        description="Verb + object of the business activity this element belongs to, e.g. "
+        "'Approvare richiesta di acquisto'. Use the same wording for elements of the same activity."
+    )
+    scope: Literal["activity", "process"] = Field(
+        default="activity",
+        description="'process' for principles/rules that apply across the whole process (e.g. "
+        "segregation of duties), 'activity' otherwise",
+    )
+    structured: RuleStructure | None = Field(
+        default=None, description="For rules and thresholds: machine-evaluable condition and outcome"
+    )
+    actors: list[str] = Field(default_factory=list)
+    systems: list[str] = Field(default_factory=list)
+    business_objects: list[str] = Field(default_factory=list)
+    confidence: float = Field(default=0.8, ge=0, le=1)
+
+
+class ChunkExtraction(BaseModel):
+    elements: list[ExtractedElement] = Field(default_factory=list)
 
 
 class SkillCard(BaseModel):

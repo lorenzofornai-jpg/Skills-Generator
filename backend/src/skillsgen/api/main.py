@@ -3,14 +3,20 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
+from uuid import UUID
 
 from fastapi import FastAPI
 
 from skillsgen import __version__
+from skillsgen.core.config import get_settings
+from skillsgen.core.db import tenant_session
 from skillsgen.mcp.server import build_server
 from skillsgen.methodology import default_methodology
+from skillsgen.search import PostgresSkillStore
 
-mcp_server = build_server()
+# M1: one tenant (SKILLSGEN_DEFAULT_TENANT_ID). M3 resolves tenant and scope from the MCP profile.
+_tenant = UUID(get_settings().default_tenant_id)
+mcp_server = build_server(PostgresSkillStore(lambda: tenant_session(_tenant)))
 mcp_app = mcp_server.streamable_http_app(streamable_http_path="/")
 
 

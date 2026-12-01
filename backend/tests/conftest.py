@@ -7,6 +7,8 @@ from skillsgen.domain.schemas import Element, NodeRef, SkillDocument, SourceRef
 from skillsgen.methodology import Methodology, load_methodology
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SAMPLES = REPO_ROOT / "samples" / "documents"
+GOLDEN = REPO_ROOT / "evals" / "extraction" / "golden"
 
 
 @pytest.fixture(scope="session")

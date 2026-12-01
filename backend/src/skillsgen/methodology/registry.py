@@ -31,6 +31,9 @@ class Methodology(BaseModel):
     language: str = "it"
     skill: SkillSpec
     sources: dict[str, dict[str, int]]
+    ingestion: dict[str, Any] = Field(default_factory=dict)
+    extraction: dict[str, Any] = Field(default_factory=dict)
+    composition: dict[str, Any] = Field(default_factory=dict)
     reconciliation: dict[str, Any]
     versioning: dict[str, list[str]]
     taxonomy: dict[str, Any]

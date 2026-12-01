@@ -356,6 +356,7 @@ class Operation(TenantScoped, Base):
     decision: Mapped[Decision] = mapped_column(_enum(Decision), default=Decision.PENDING)
     confidence: Mapped[float] = mapped_column(Float, default=0.0)
     rationale: Mapped[str] = mapped_column(Text, default="")
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     changeset: Mapped[Changeset] = relationship(back_populates="operations")
 

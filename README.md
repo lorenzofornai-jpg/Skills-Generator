@@ -49,6 +49,20 @@ alembic upgrade head
 uvicorn skillsgen.api.main:app --reload
 ```
 
+### Caricare un documento (CLI)
+
+```bash
+# Con Claude (SKILLSGEN_ANTHROPIC_API_KEY impostata): proposta in revisione, nulla è pubblicato
+skillsgen ingest ../samples/documents/SOP-SUP-001_rev1.2.md
+skillsgen approve <changeset-id>          # approvazione umana → skills pubblicate (versione + snapshot)
+
+# Senza LLM, con un'estrazione di riferimento; --dry-run non usa il database
+skillsgen ingest ../samples/documents/SOP-SUP-001_rev1.2.md \
+  --golden ../evals/extraction/golden/SOP-SUP-001_rev1.2.yaml --dry-run --out /tmp/skills
+
+skillsgen export skills.zip               # skills pubblicate in formato Agent Skills
+```
+
 - API REST: `http://localhost:8000/docs`
 - MCP (Streamable HTTP): `http://localhost:8000/mcp`
 - MCP (stdio, client locali): `skillsgen-mcp`
@@ -60,6 +74,10 @@ cd frontend && npm install && npm run dev
 ## Milestone
 
 - **M1** caricamento documenti → estrazione → skill generata → editor
+  - ✅ pipeline backend: identità e versioni dei documenti, chunking con locator, diff tra versioni, estrazione
+    con Claude (output strutturato), composizione delle skills, tassonomia iniziale, changeset, approvazione,
+    pubblicazione con snapshot, store Postgres per MCP, export Agent Skills, CLI
+  - ⏳ API REST di revisione e editor nel frontend
 - **M2** riconciliazione e revisione dei changeset
 - **M3** server MCP e profili per piattaforma (Claude.ai, ChatGPT, Copilot Studio, n8n, LLaMA)
 - **M4** tassonomia emergente completa e auto-miglioramento

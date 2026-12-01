@@ -18,3 +18,6 @@ dist/
 *.local
 data/
 .DS_Store
+
+# Private samples (not published: the repo is public)
+samples/private/

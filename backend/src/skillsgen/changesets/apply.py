@@ -1,0 +1,365 @@
+"""Persist proposed changesets and apply approved operations. The only writer of taxonomy and skills."""
+
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from skillsgen.changesets.builder import ProposedChangeset
+from skillsgen.changesets.operations import OpType
+from skillsgen.domain.models import (
+    Changeset,
+    ChangesetStatus,
+    Chunk,
+    Decision,
+    Document,
+    DocumentVersion,
+    ElementSource,
+    Entity,
+    EntityKind,
+    EntityLink,
+    Operation,
+    Section,
+    Skill,
+    SkillElement,
+    SkillNodeLink,
+    SkillStatus,
+    SkillType,
+    SkillVersion,
+    TaxonomyNode,
+)
+from skillsgen.methodology import Methodology
+from skillsgen.skills.repository import load_skill_document
+from skillsgen.skills.versioning import next_version
+
+REF_KEYS = {"skill_ref": "skill_id", "node_ref": "node_id", "parent_ref": "parent_id"}
+APPROVED = {Decision.APPROVED, Decision.AUTO_APPROVED}
+
+
+def save_changeset(
+    session: Session,
+    tenant_id: UUID,
+    proposed: ProposedChangeset,
+    *,
+    document_version_id: UUID | None = None,
+    created_by: str = "system",
+) -> Changeset:
+    """Store a proposal for review; refs to objects that already exist become ids."""
+    cs = Changeset(
+        tenant_id=tenant_id,
+        origin=proposed.origin,
+        status=ChangesetStatus.IN_REVIEW,
+        document_version_id=document_version_id,
+        created_by=created_by,
+        summary=proposed.summary,
+    )
+    session.add(cs)
+    session.flush()
+    for op in proposed.operations:
+        payload = dict(op.payload)
+        for ref_key, id_key in REF_KEYS.items():
+            ref = payload.get(ref_key)
+            if ref in proposed.existing_refs:
+                payload[id_key] = str(proposed.existing_refs[ref])
+                del payload[ref_key]
+        structured = payload.get("structured")
+        if isinstance(structured, dict) and structured.get("invoke_skill") in proposed.existing_refs:
+            payload["structured"] = {
+                **structured,
+                "invoke_skill": str(proposed.existing_refs[structured["invoke_skill"]]),
+            }
+        if "invokes" in payload:
+            payload["invokes"] = [str(proposed.existing_refs.get(r, r)) for r in payload["invokes"]]
+        session.add(
+            Operation(
+                tenant_id=tenant_id,
+                changeset_id=cs.id,
+                seq=op.seq,
+                op_type=op.op_type.value,
+                target_type=op.target_type,
+                target_id=op.target_id,
+                payload={**payload, **({"target_ref": op.target_ref} if op.target_ref else {})},
+                risk=op.risk,
+                decision=op.decision,
+                confidence=op.confidence,
+                rationale=op.rationale,
+            )
+        )
+    session.flush()
+    return cs
+
+
+@dataclass
+class ApplyResult:
+    applied: int = 0
+    pending: int = 0
+    skipped: int = 0
+    created_skills: list[str] = field(default_factory=list)
+    updated_skills: list[str] = field(default_factory=list)
+
+
+class _Applier:
+    def __init__(self, session: Session, cs: Changeset, methodology: Methodology) -> None:
+        self.s = session
+        self.cs = cs
+        self.m = methodology
+        self.tenant_id = cs.tenant_id
+        self.refs: dict[str, Any] = {}  # ref -> created ORM object
+        self.touched: dict[UUID, set[str]] = {}  # skill id -> change kinds
+        self.new_skills: set[UUID] = set()
+
+    # ---------------------------------------------------------------- helpers
+
+    def _resolve(self, payload: dict[str, Any], ref_key: str, id_key: str) -> UUID | None:
+        if payload.get(id_key):
+            return UUID(str(payload[id_key]))
+        ref = payload.get(ref_key)
+        if ref is None:
+            return None
+        obj = self.refs.get(ref)
+        if obj is None:
+            raise ValueError(f"Unresolved reference {ref} (was its operation rejected?)")
+        return UUID(str(obj.id))
+
+    def _next_skill_code(self) -> str:
+        codes = self.s.scalars(select(Skill.code)).all()
+        nums = [int(m.group(1)) for c in codes if (m := re.fullmatch(r"SK-(\d+)", c))]
+        return f"SK-{max(nums, default=0) + 1:04d}"
+
+    def _node_code_and_path(self, parent: TaxonomyNode | None) -> tuple[str, str, int]:
+        if parent is None:
+            roots = self.s.scalar(select(func.count()).where(TaxonomyNode.parent_id.is_(None))) or 0
+            n = roots + 1
+            return f"P-{n:02d}", f"P{n:02d}", 1
+        siblings = self.s.scalar(select(func.count()).where(TaxonomyNode.parent_id == parent.id)) or 0
+        n = siblings + 1
+        return f"{parent.code}.{n:02d}", f"{parent.path}.{n:02d}", parent.depth + 1
+
+    def _find_chunk(self, source: dict[str, str]) -> Chunk | None:
+        return self.s.scalar(
+            select(Chunk)
+            .join(DocumentVersion, DocumentVersion.id == Chunk.document_version_id)
+            .join(Document, Document.id == DocumentVersion.document_id)
+            .where(
+                Document.code == source["document_code"],
+                DocumentVersion.version_label == source["version"],
+                Chunk.locator == source["locator"],
+            )
+            .order_by(DocumentVersion.created_at.desc())
+            .limit(1)
+        )
+
+    def _link_sources(self, element_id: UUID, sources: list[dict[str, str]]) -> None:
+        for src in sources:
+            chunk = self._find_chunk(src)
+            if chunk is None:
+                continue
+            exists = self.s.scalar(
+                select(ElementSource.id).where(
+                    ElementSource.element_id == element_id, ElementSource.chunk_id == chunk.id
+                )
+            )
+            if exists is None:
+                self.s.add(ElementSource(tenant_id=self.tenant_id, element_id=element_id, chunk_id=chunk.id))
+
+    def _link_entities(self, element_id: UUID, payload: dict[str, Any]) -> None:
+        groups = (
+            (EntityKind.ROLE, "actors", "responsible"),
+            (EntityKind.SYSTEM, "systems", "uses"),
+            (EntityKind.BUSINESS_OBJECT, "business_objects", "involves"),
+        )
+        for kind, key, relation in groups:
+            for name in payload.get(key) or []:
+                entity = self.s.scalar(
+                    select(Entity).where(Entity.kind == kind, func.lower(Entity.name) == name.lower())
+                )
+                if entity is None:
+                    entity = Entity(tenant_id=self.tenant_id, kind=kind, name=name)
+                    self.s.add(entity)
+                    self.s.flush()
+                self.s.add(
+                    EntityLink(
+                        tenant_id=self.tenant_id,
+                        entity_id=entity.id,
+                        target_type="element",
+                        target_id=element_id,
+                        relation=relation,
+                    )
+                )
+
+    # ---------------------------------------------------------------- operations
+
+    def create_node(self, op: Operation) -> None:
+        p = op.payload
+        parent_id = self._resolve(p, "parent_ref", "parent_id")
+        parent = self.s.get(TaxonomyNode, parent_id) if parent_id else None
+        code, path, depth = self._node_code_and_path(parent)
+        node = TaxonomyNode(
+            tenant_id=self.tenant_id,
+            code=code,
+            name=p["name"],
+            description=p.get("description", ""),
+            parent_id=parent_id,
+            path=path,
+            depth=depth,
+            methodology_version=self.m.version,
+        )
+        self.s.add(node)
+        self.s.flush()
+        self.refs[p["target_ref"]] = node
+        op.target_id = node.id
+
+    def create_skill(self, op: Operation) -> None:
+        p = op.payload
+        node_id = self._resolve(p, "node_ref", "node_id")
+        skill = Skill(
+            tenant_id=self.tenant_id,
+            code=self._next_skill_code(),
+            name=p["name"],
+            title=p["title"],
+            type=SkillType(p["type"]),
+            status=SkillStatus.DRAFT,
+            version=self.m.composition.get("first_skill_version", "0.1.0"),
+            trigger_description=p["trigger_description"],
+            trigger_tests=p.get("trigger_tests", []),
+            confidence=p.get("confidence", 0.0),
+            methodology_version=self.m.version,
+        )
+        self.s.add(skill)
+        self.s.flush()
+        if node_id:
+            self.s.add(SkillNodeLink(tenant_id=self.tenant_id, skill_id=skill.id, node_id=node_id))
+        self.refs[p["target_ref"]] = skill
+        self.new_skills.add(skill.id)
+        self.touched.setdefault(skill.id, set())
+        op.target_id = skill.id
+
+    def add_element(self, op: Operation) -> None:
+        p = op.payload
+        skill_id = self._resolve(p, "skill_ref", "skill_id")
+        assert skill_id is not None
+        position = self.s.scalar(
+            select(func.coalesce(func.max(SkillElement.position), 0)).where(SkillElement.skill_id == skill_id)
+        )
+        key = p["key"]
+        if skill_id not in self.new_skills:  # enriching: keys must stay unique within the skill
+            prefix = re.match(r"[A-Z]+", key)
+            prefix_s = prefix.group(0) if prefix else "X"
+            keys = self.s.scalars(select(SkillElement.key).where(SkillElement.skill_id == skill_id)).all()
+            nums = [int(k[len(prefix_s) :]) for k in keys if re.fullmatch(prefix_s + r"\d+", k)]
+            key = f"{prefix_s}{max(nums, default=0) + 1}"
+        element = SkillElement(
+            tenant_id=self.tenant_id,
+            skill_id=skill_id,
+            key=key,
+            section=Section(p["section"]),
+            kind=p["kind"],
+            position=(position or 0) + 1,
+            text=p["text"],
+            structured=self._resolve_invocation(p.get("structured")),
+            confidence=p.get("confidence", 0.0),
+            methodology_version=self.m.version,
+        )
+        self.s.add(element)
+        self.s.flush()
+        self._link_sources(element.id, p.get("sources", []))
+        self._link_entities(element.id, p)
+        self.touched.setdefault(skill_id, set()).add(p["kind"])
+        op.target_id = element.id
+
+    def _resolve_invocation(self, structured: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not structured or "invoke_skill" not in structured:
+            return structured
+        target = structured["invoke_skill"]
+        skill = self.refs.get(target)
+        if skill is None:
+            try:
+                skill = self.s.get(Skill, UUID(str(target)))
+            except ValueError:
+                skill = None
+        return {**structured, "invoke_skill": skill.code if skill else target}
+
+    def update_element_source(self, op: Operation) -> None:
+        assert op.target_id is not None
+        self._link_sources(op.target_id, op.payload.get("sources", []))
+        element = self.s.get(SkillElement, op.target_id)
+        if element is not None:
+            self.touched.setdefault(element.skill_id, set()).add("source_update")
+
+    # ---------------------------------------------------------------- publish
+
+    def publish(self, result: ApplyResult) -> None:
+        for skill_id, kinds in self.touched.items():
+            skill = self.s.get(Skill, skill_id)
+            assert skill is not None
+            if skill_id in self.new_skills:
+                result.created_skills.append(skill.code)
+            else:
+                skill.version = next_version(skill.version, kinds, self.m)
+                result.updated_skills.append(skill.code)
+            skill.status = SkillStatus.PUBLISHED
+            self.s.flush()
+            doc = load_skill_document(self.s, skill)
+            self.s.add(
+                SkillVersion(
+                    tenant_id=self.tenant_id,
+                    skill_id=skill.id,
+                    version=skill.version,
+                    snapshot=doc.model_dump(mode="json"),
+                    changelog=self.cs.summary,
+                    changeset_id=self.cs.id,
+                )
+            )
+
+
+HANDLERS = {
+    OpType.CREATE_NODE: _Applier.create_node,
+    OpType.CREATE_SKILL: _Applier.create_skill,
+    OpType.ADD_ELEMENT: _Applier.add_element,
+    OpType.UPDATE_ELEMENT_SOURCE: _Applier.update_element_source,
+}
+
+
+def apply_changeset(
+    session: Session,
+    changeset: Changeset,
+    methodology: Methodology,
+    *,
+    approve_all: bool = False,
+) -> ApplyResult:
+    """Apply approved operations in order. `approve_all` approves pending ones first (human approval
+    of the whole changeset). Rejected operations are skipped, together with anything that depends on them."""
+    applier = _Applier(session, changeset, methodology)
+    result = ApplyResult()
+    ops = session.scalars(
+        select(Operation).where(Operation.changeset_id == changeset.id).order_by(Operation.seq)
+    ).all()
+    for op in ops:
+        if op.applied_at is not None:
+            continue
+        if op.decision is Decision.PENDING and approve_all:
+            op.decision = Decision.APPROVED
+        if op.decision is Decision.PENDING:
+            result.pending += 1
+            continue
+        if op.decision not in APPROVED:
+            result.skipped += 1
+            continue
+        handler = HANDLERS.get(OpType(op.op_type))
+        if handler is None:
+            raise NotImplementedError(f"Operation {op.op_type} is not supported yet")
+        try:
+            handler(applier, op)
+        except ValueError:
+            result.skipped += 1  # depends on a rejected operation
+            continue
+        op.applied_at = datetime.now(UTC)
+        result.applied += 1
+    applier.publish(result)
+    changeset.status = ChangesetStatus.APPLIED if result.pending == 0 else ChangesetStatus.IN_REVIEW
+    session.flush()
+    return result
