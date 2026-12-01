@@ -99,7 +99,8 @@ search:
   hybrid_weights: {semantic: 0.6, lexical: 0.4}
   lexical_weights: {trigram: 0.7, fulltext: 0.3}  # used until embeddings are enabled
   rerank: true
-  no_match_threshold: 0.2   # lexical-only scores; raise to ~0.35 when embeddings are enabled
+  no_match_threshold: 0.35          # hybrid (semantic + lexical) scores
+  no_match_threshold_lexical: 0.2   # lexical-only scores (no embedder configured)
   default_top_k: 5
 
 models:
@@ -138,7 +139,28 @@ mcp:
     report_skill_outcome: >-
       Riporta l'esito dell'uso di una skill (success, partial, failed, not_applicable) e le informazioni mancanti.
     propose_skill_change: >-
-      Propone una modifica a una skill. La proposta entra in revisione umana: non viene pubblicata direttamente.
+      Propone una modifica a una skill (modify, add o remove di un elemento). La proposta entra in revisione
+      umana: non viene pubblicata direttamente. Disponibile solo se il profilo lo consente.
+    search: >-
+      Cerca skills e procedure aziendali pertinenti alla richiesta. Restituisce id, titolo e descrizione;
+      usa fetch con l'id per leggere la skill completa.
+    fetch: >-
+      Restituisce il contenuto completo di una skill (SKILL.md) dato il suo id.
+  # tools exposed by default per platform (a profile can narrow or extend the list)
+  platform_defaults:
+    default: [find_skills, browse_taxonomy, resolve_term, get_skill, get_skill_resource, get_process_context,
+              get_applicable_rules, get_sources, get_changes, report_skill_outcome]
+    chatgpt: [search, fetch, find_skills, get_skill, get_applicable_rules, get_process_context, get_sources,
+              resolve_term, report_skill_outcome]
+    n8n: [find_skills, get_skill, get_applicable_rules, get_changes, report_skill_outcome]
+    copilot_studio: [find_skills, get_skill, get_applicable_rules, get_process_context, resolve_term,
+                     report_skill_outcome]
+  prompts:
+    execute_skill: >-
+      Devi svolgere questo compito aziendale: «{task}». 1) Cerca la skill pertinente con find_skills.
+      2) Leggi con get_skill solo le sezioni necessarie (procedura e regole). 3) Per ogni decisione usa
+      get_applicable_rules con i fatti del caso; se mancano fatti, chiedili. 4) Rispetta i passi in ordine e
+      cita il codice della skill. 5) Alla fine chiama report_skill_outcome con l'esito e le informazioni mancanti.
 
 prompts:
   extract_elements: prompts/extract_elements.md

@@ -64,8 +64,18 @@ skillsgen export skills.zip               # skills pubblicate in formato Agent S
 ```
 
 - API REST: `http://localhost:8000/docs`
-- MCP (Streamable HTTP): `http://localhost:8000/mcp`
-- MCP (stdio, client locali): `skillsgen-mcp`
+- MCP (Streamable HTTP): `http://localhost:8000/mcp` — richiede un profilo: crealo in **Profili MCP**,
+  che mostra la chiave (una sola volta) e i comandi di collegamento per ogni piattaforma
+- MCP (stdio, client locali): `skillsgen-mcp` (con `SKILLSGEN_MCP_API_KEY` usa un profilo, senza serve il
+  tenant predefinito in sola lettura)
+
+### Ricerca semantica
+
+```bash
+SKILLSGEN_EMBEDDING_PROVIDER=voyage   # oppure openai, local (sentence-transformers), hashing (solo test)
+SKILLSGEN_EMBEDDING_API_KEY=...
+skillsgen reindex            # calcola gli embeddings mancanti; --rebuild dopo un cambio di modello
+```
 
 ```bash
 cd frontend && npm install && npm run dev      # sviluppo: http://localhost:5173 (proxy verso :8000)
@@ -88,5 +98,7 @@ nuova versione della skill e **blocca** l'elemento modificato, che i caricamenti
 - **M2** ✅ riconciliazione per elemento: identico / riformulato / modificato / conflitto / obsoleto, nuove
   versioni dei documenti (fonti spostate, elementi rimossi), conflitti tra fonti con gerarchia di autorevolezza
   e scelta in revisione, suggerimenti per gli elementi bloccati
-- **M3** server MCP e profili per piattaforma (Claude.ai, ChatGPT, Copilot Studio, n8n, LLaMA)
+- **M3** ✅ server MCP con profili per piattaforma (Claude.ai, Claude Code, ChatGPT, Copilot Studio, n8n, LLaMA):
+  chiavi API e OAuth 2.1 (RFC 9728), perimetro di tassonomia, tool per profilo, proposte degli agenti in
+  revisione, telemetria e lacune di copertura, ricerca ibrida con embeddings (Voyage, OpenAI, locale)
 - **M4** tassonomia emergente completa e auto-miglioramento

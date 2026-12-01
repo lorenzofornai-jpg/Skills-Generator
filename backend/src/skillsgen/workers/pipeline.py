@@ -36,6 +36,7 @@ from skillsgen.ingestion import (
     identify_document,
     register_document_version,
 )
+from skillsgen.llm import Embedder
 from skillsgen.methodology import Methodology
 from skillsgen.reconciliation import Adjudicator
 from skillsgen.skills import Composition, DraftSource, compose_skills
@@ -80,6 +81,7 @@ def propose(
     adjudicator: Adjudicator | None = None,
     version: VersionContext | None = None,
     authority_rank: int = 50,
+    embedder: Embedder | None = None,
 ) -> tuple[Composition, TaxonomyProposal, ProposedChangeset]:
     existing = existing or Existing([], [], {})
     known = [s.title for s in existing.skills]
@@ -154,6 +156,7 @@ def load_existing(session: Session) -> Existing:
                         structured=e.structured,
                         locked=e.locked,
                         source_versions=versions.get(e.id, {}),
+                        embedding=list(e.embedding) if e.embedding is not None else None,
                     )
                     for e in elements
                 ],
@@ -225,6 +228,7 @@ def ingest(
     created_by: str = "system",
     on_progress: ProgressCallback | None = None,
     adjudicator: Adjudicator | None = None,
+    embedder: Embedder | None = None,
 ) -> IngestResult:
     """Register the document version and store a changeset for review. Nothing is published here."""
     identity = identify_document(text, methodology, filename=filename)
@@ -251,6 +255,7 @@ def ingest(
         adjudicator,
         version,
         registered.document.authority_rank,
+        embedder,
     )
     changeset = save_changeset(
         session, tenant_id, proposed, document_version_id=registered.version.id, created_by=created_by

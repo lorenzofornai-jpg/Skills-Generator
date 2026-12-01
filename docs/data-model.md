@@ -37,7 +37,9 @@ Tutte le tabelle hanno `id` (UUID), `tenant_id`, `created_at`, `updated_at`. Def
 
 ## Metodologia e piattaforme
 - **MethodologyVersion**: `version`, `content` (schemi, prompt, soglie), `status`, `adr_ref`.
-- **McpProfile**: `platform`, `auth_type`, `scope_node_ids`, `enabled_tools`, `include_drafts`, `allow_proposals`, `rate_limit`.
+- **McpProfile**: `platform`, `auth_type` (api_key · oauth), `key_prefix`, `oauth_client_id`, `scope_node_codes`,
+  `enabled_tools` (vuoto = predefiniti della piattaforma), `include_drafts`, `allow_proposals`, `rate_limit_per_min`, `active`.
+- **McpCredential** (senza RLS, vedi ADR 0004): `kind` (api_key · oauth_client), `lookup` (SHA-256 o client id), `profile_id`, `tenant_id`.
 - **ToolCallLog**: telemetria delle chiamate MCP (`tool`, `no_match`, `latency_ms`, `skill_codes`).
 - **SkillOutcome**: esiti riportati dagli agenti.
 - **ImprovementProposal**: proposte dell'auto-miglioramento con risultati delle eval.

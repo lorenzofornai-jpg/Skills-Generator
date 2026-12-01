@@ -17,6 +17,7 @@ from skillsgen.domain.models import Chunk, Document, DocumentVersion
 from skillsgen.ingestion import to_markdown
 from skillsgen.ingestion.converters import UnsupportedFormatError
 from skillsgen.methodology import Methodology
+from skillsgen.search import configured_embedder
 from skillsgen.workers.components import Components, NoExtractorError, build_components
 from skillsgen.workers.pipeline import ingest
 
@@ -96,6 +97,7 @@ def _run_job(
                 components.meta_writer,
                 created_by=user,
                 adjudicator=components.adjudicator,
+                embedder=configured_embedder(),
                 on_progress=lambda done, total: jobs.update(job.id, done=done, total=total),
             )
             if result.changeset is None:

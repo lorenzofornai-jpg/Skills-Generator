@@ -108,7 +108,7 @@ tr.clickable:hover td { background: #faf9f7; }
 .op.rejected .op-label { text-decoration: line-through; color: var(--muted); }
 .op-label { white-space: pre-wrap; }
 
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
 .tabs button { border: none; background: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 14px; color: var(--muted); }
 .tabs button.active { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
 
@@ -142,3 +142,6 @@ label > span { display: block; margin-bottom: 3px; }
 .choice.chosen { border-color: #a9cfac; background: var(--ok-soft); }
 .before { margin-top: 4px; font-size: 12px; color: var(--muted); text-decoration: line-through; }
 .src.contra { background: var(--danger-soft); color: var(--danger); }
+.checks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0; }
+label.check { display: flex; align-items: center; gap: 6px; margin: 2px 0; font-size: 13px; }
+label.check input { width: auto; }

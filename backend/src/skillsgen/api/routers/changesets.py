@@ -18,6 +18,7 @@ from skillsgen.changesets import (
     set_resolution,
 )
 from skillsgen.domain.models import Changeset, ChangesetStatus, Decision, Risk
+from skillsgen.search import refresh_if_configured
 
 router = APIRouter(prefix="/api/changesets", tags=["review"])
 
@@ -87,6 +88,7 @@ def post_apply(cs_id: UUID, body: ApplyIn, session: SessionDep, m: MethodologyDe
     if cs is None:
         raise HTTPException(404, "Changeset non trovato")
     result = apply_changeset(session, cs, m, approve_all=body.approve_all)
+    refresh_if_configured(session)
     return ApplyOut(
         applied=result.applied,
         pending=result.pending,

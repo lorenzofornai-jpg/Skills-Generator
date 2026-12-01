@@ -7,16 +7,23 @@ Create Date: 2026-12-01
 
 from alembic import op
 
-from skillsgen.domain.models import Base
-
 revision = "0003"
 down_revision = "0002"
 branch_labels = None
 depends_on = None
 
 
+# Frozen list: tables existing at this revision (later tables enable RLS in their own migration).
+TENANT_TABLES = [
+    "document", "entity", "improvement_proposal", "mcp_profile", "methodology_version", "skill",
+    "taxonomy_node", "document_version", "entity_link", "node_alias", "skill_element", "skill_node_link",
+    "skill_outcome", "skill_resource", "tool_call_log", "changeset", "chunk", "element_source",
+    "operation", "skill_version",
+]  # fmt: skip
+
+
 def _tenant_tables() -> list[str]:
-    return [t.name for t in Base.metadata.sorted_tables if "tenant_id" in t.c]
+    return TENANT_TABLES
 
 
 def upgrade() -> None:

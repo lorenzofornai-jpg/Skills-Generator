@@ -187,7 +187,15 @@ class NodeAlias(TenantScoped, Base):
 
 class Skill(TenantScoped, Base):
     __tablename__ = "skill"
-    __table_args__ = (UniqueConstraint("tenant_id", "code"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "code"),
+        Index(
+            "ix_skill_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
 
     code: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(128))  # slug, Agent Skills `name`
@@ -223,6 +231,14 @@ class SkillNodeLink(TenantScoped, Base):
 
 class SkillElement(TenantScoped, Base):
     __tablename__ = "skill_element"
+    __table_args__ = (
+        Index(
+            "ix_skill_element_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
 
     skill_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("skill.id"), index=True)
     key: Mapped[str] = mapped_column(String(32))  # stable short id within the skill, e.g. R1, S3
@@ -378,16 +394,36 @@ class McpProfile(TenantScoped, Base):
     __tablename__ = "mcp_profile"
 
     name: Mapped[str] = mapped_column(String(128))
-    platform: Mapped[str] = mapped_column(
-        String(32)
-    )  # claude | chatgpt | copilot_studio | n8n | llama | other
-    auth_type: Mapped[str] = mapped_column(String(16))  # oauth | api_key
-    api_key_hash: Mapped[str | None] = mapped_column(String(128))
-    scope_node_ids: Mapped[list[Any]] = mapped_column(default=list)  # empty = whole taxonomy
-    enabled_tools: Mapped[list[Any]] = mapped_column(default=list)  # empty = all read tools
+    description: Mapped[str] = mapped_column(Text, default="")
+    # claude | claude_code | chatgpt | copilot_studio | n8n | llama | other
+    platform: Mapped[str] = mapped_column(String(32))
+    auth_type: Mapped[str] = mapped_column(String(16))  # api_key | oauth
+    key_prefix: Mapped[str | None] = mapped_column(
+        String(16)
+    )  # shown in the UI; the key itself is not stored
+    oauth_client_id: Mapped[str | None] = mapped_column(String(255))
+    scope_node_codes: Mapped[list[Any]] = mapped_column(default=list)  # empty = whole taxonomy
+    enabled_tools: Mapped[list[Any]] = mapped_column(default=list)  # empty = platform defaults
     include_drafts: Mapped[bool] = mapped_column(Boolean, default=False)
     allow_proposals: Mapped[bool] = mapped_column(Boolean, default=False)
     rate_limit_per_min: Mapped[int] = mapped_column(Integer, default=120)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class McpCredential(Base):
+    """Credential lookup for the MCP endpoint (API key hash or OAuth client id → profile and tenant).
+
+    Deliberately WITHOUT Row Level Security: authentication must find the tenant before any tenant context
+    exists. It holds no content, only hashes and identifiers."""
+
+    __tablename__ = "mcp_credential"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(16))  # api_key | oauth_client
+    lookup: Mapped[str] = mapped_column(String(255), unique=True)  # sha256 of the key, or the client id
+    profile_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ToolCallLog(TenantScoped, Base):

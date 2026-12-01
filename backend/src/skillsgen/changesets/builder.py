@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from skillsgen.changesets.operations import OpType
 from skillsgen.domain.models import ChangesetOrigin, Decision, Risk
+from skillsgen.llm import Embedder
 from skillsgen.methodology import Methodology
 from skillsgen.reconciliation import MatchClass, MatchOutcome, decide
 from skillsgen.reconciliation.matching import (
@@ -38,6 +39,7 @@ class ExistingElement(BaseModel):
     structured: dict[str, Any] | None = None
     locked: bool = False
     source_versions: dict[str, str] = Field(default_factory=dict)  # document code -> version
+    embedding: list[float] | None = None
 
 
 class ExistingSkill(BaseModel):
@@ -103,13 +105,14 @@ def _match_by_name(title: str, candidates: list[tuple[str, Any]], threshold: int
     return best[1] if best and best[0] >= threshold else None
 
 
-def _view(el: DraftElement) -> ElementView:
+def _view(el: DraftElement, embedding: list[float] | None = None) -> ElementView:
     return ElementView(
         section=el.section.value,
         kind=el.kind,
         text=el.text,
         structured=el.structured,
         documents=frozenset(s.document_code for s in el.sources),
+        embedding=tuple(embedding) if embedding is not None else None,
     )
 
 
@@ -118,7 +121,14 @@ def _refs(skill: ExistingSkill) -> list[ExistingRef]:
         ExistingRef(
             id=e.id,
             skill_id=skill.id,
-            view=ElementView(e.section, e.kind, e.text, e.structured, frozenset(e.source_versions)),
+            view=ElementView(
+                e.section,
+                e.kind,
+                e.text,
+                e.structured,
+                frozenset(e.source_versions),
+                tuple(e.embedding) if e.embedding is not None else None,
+            ),
             locked=e.locked,
             source_versions=e.source_versions,
         )
@@ -161,6 +171,7 @@ class _Builder:
         self.high_risk: set[str] = set(m.reconciliation.get("high_risk_kinds", []))
         self.ops: list[ProposedOperation] = []
         self.matched: set[UUID] = set()
+        self.embeddings: dict[str, list[float]] = {}  # candidate text -> vector (semantic adjudicators)
         self.stats: dict[str, int] = {}
 
     def add(self, **kw: Any) -> None:
@@ -182,14 +193,14 @@ class _Builder:
         return max((self.sources.ranks.get(d, 50) for d in docs), default=0)
 
     def reconcile_element(self, el: DraftElement, skill: ExistingSkill, pool: list[ExistingRef]) -> None:
-        view = _view(el)
+        view = _view(el, self.embeddings.get(el.text))
         if el.structured and "invoke_skill" in el.structured:
             # orchestration step of a composite skill: only new phases matter
             if any(r.view.text.lower() == el.text.lower() for r in pool):
                 return
             self.add_element(el, {"skill_id": str(skill.id)}, f"Nuova fase per {skill.code}")
             return
-        found = best_match(view, pool, self.matched)
+        found = best_match(view, pool, self.matched, semantic=self.adjudicator.semantic)
         if found is None or found[1] < self.review - 0.15:
             self.add_element(el, {"skill_id": str(skill.id)}, f"Nuovo elemento per {skill.code}")
             return
@@ -321,6 +332,7 @@ def build_changeset(
     adjudicator: Adjudicator | None = None,
     sources: SourceContext | None = None,
     version: VersionContext | None = None,
+    embedder: Embedder | None = None,
 ) -> ProposedChangeset:
     existing_skills = existing_skills or []
     existing_nodes = existing_nodes or []
@@ -331,6 +343,10 @@ def build_changeset(
         sources or SourceContext(composition.document_code),
         version,
     )
+
+    if embedder is not None and b.adjudicator.semantic:
+        texts = sorted({el.text for s in composition.skills for el in s.elements})
+        b.embeddings = dict(zip(texts, embedder.embed(texts), strict=True)) if texts else {}
 
     # --- skill targets: by activity name, then by content
     matched_skill: dict[str, ExistingSkill] = {}

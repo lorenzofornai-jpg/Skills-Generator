@@ -24,6 +24,13 @@ class SkillSpec(BaseModel):
 class McpSpec(BaseModel):
     server_instructions: str
     tools: dict[str, str]
+    platform_defaults: dict[str, list[str]] = Field(default_factory=dict)
+    prompts: dict[str, str] = Field(default_factory=dict)
+
+    def default_tools(self, platform: str) -> list[str]:
+        return (
+            self.platform_defaults.get(platform) or self.platform_defaults.get("default") or list(self.tools)
+        )
 
 
 class Methodology(BaseModel):

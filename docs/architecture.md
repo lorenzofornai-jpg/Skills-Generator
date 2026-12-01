@@ -15,14 +15,13 @@
 
 - **Riconciliazione per elemento (M2)**: matching lessicale, strutturale (stessi fatti nelle regole) e numerico;
   giudice euristico deterministico, oppure Claude per la fascia ambigua quando è configurata la chiave API.
-  Gli elementi espressi in modo molto diverso (similarità bassa) non vengono ancora riconosciuti come uguali:
-  la preselezione semantica con embeddings arriva in M3.
+  Gli elementi espressi in modo molto diverso vengono riconosciuti solo con Claude e un provider di embeddings.
 - **Skill di destinazione**: per nome dell'attività (stesso verbo) oppure per contenuto (la skill esistente
   che contiene già almeno metà degli elementi). L'estrazione riceve i titoli delle skills esistenti, così il
   modello riusa gli stessi nomi di attività.
 - **Tassonomia iniziale semplice**: un nodo processo per documento e un nodo per attività (M4 la rende emergente).
 - **Ordine delle fasi nella skill composita**: ordine di comparsa nel documento.
-- **Ricerca solo lessicale** (pg_trgm + full-text, incluse le frasi di test): embeddings in M3.
+- **Riformulazioni lontane**: riconosciute solo con giudice LLM + embeddings; senza, restano elementi distinti.
 
 ## Riconciliazione per elemento
 
@@ -85,8 +84,17 @@ Le skills sono legate ai nodi (non ai livelli): seguono i nodi quando la tassono
 | Sincronizzazione | `get_changes` |
 | Feedback | `report_skill_outcome`, `propose_skill_change` (vanno in revisione) |
 
-Resource `skill://{code}@{version}` e prompt `execute_skill`. Trasporti: Streamable HTTP (remoto) e stdio (locale).
-Profili per piattaforma: tool attivi, perimetro di tassonomia, stati visibili, permesso di proposta, auth, limiti.
+Alias `search` / `fetch` (convenzione ChatGPT), resource `skill://{code}` e prompt `execute_skill`.
+Trasporti: Streamable HTTP (remoto) e stdio (locale).
+
+Richiesta HTTP → `McpAuthMiddleware` (chiave API o JWT OAuth → profilo, rate limit) → server MCP →
+`ProfileMiddleware` (tool visibili e consentiti, profilo nel contesto, telemetria) → tool → store limitato al
+tenant e ai rami del profilo. Dettagli e motivazioni in ADR 0004.
+
+**Ricerca ibrida**: punteggio = peso semantico × similarità coseno (skill o suo elemento migliore, pgvector HNSW)
+\+ peso lessicale × (pg_trgm + full-text); pesi e soglie "nessun risultato" nella metodologia. Senza embeddings
+la ricerca resta lessicale con una soglia dedicata. Nella riconciliazione gli embeddings portano al giudice LLM
+anche le riformulazioni con poche parole in comune (non al giudice euristico, che resta prudente).
 
 ## Auto-miglioramento
 

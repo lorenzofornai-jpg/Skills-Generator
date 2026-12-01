@@ -365,6 +365,8 @@ class _Applier:
             self.touched.setdefault(element.skill_id, set()).add(element.kind)
             return
         content_changed = any(k in p for k in ("text", "structured", "section", "kind"))
+        if "text" in p:
+            element.embedding = None
         kind = element.kind if content_changed else "reword"
         if content_changed and "structured" not in p and element.kind in DECISIONAL_KINDS:
             kind = "reword"  # wording of a rule without changing its condition
@@ -397,6 +399,7 @@ class _Applier:
                     row.support = "contradicts"
             element.text = candidate["text"]
             element.structured = candidate.get("structured")
+            element.embedding = None
             self._link_sources(element.id, candidate.get("sources", []))
             self.touched.setdefault(element.skill_id, set()).add(element.kind)
         else:
@@ -429,6 +432,7 @@ class _Applier:
                 skill.version = next_version(skill.version, kinds, self.m)
                 result.updated_skills.append(skill.code)
             skill.status = SkillStatus.PUBLISHED
+            skill.embedding = None  # content or metadata changed: re-embedded by search.indexing
             self.s.flush()
             doc = load_skill_document(self.s, skill)
             self.s.add(

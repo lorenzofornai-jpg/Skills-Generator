@@ -24,9 +24,17 @@ class Settings(BaseSettings):
     llm_provider: Literal["anthropic", "openai", "local"] = "anthropic"
     anthropic_api_key: str = ""
 
-    embedding_provider: Literal["local", "voyage", "openai"] = "local"
-    embedding_model: str = "BAAI/bge-m3"
+    # none | hashing (offline, no meaning) | voyage | openai | local (sentence-transformers)
+    embedding_provider: Literal["none", "hashing", "voyage", "openai", "local"] = "none"
+    embedding_model: str = "voyage-3.5"
     embedding_dim: int = 1024
+    embedding_api_key: str = ""
+
+    # MCP endpoint
+    mcp_public_url: str = "http://localhost:8000/mcp"
+    oidc_audience: str = "skills-generator"
+    oidc_tenant_claim: str = "tenant_id"
+    mcp_allow_anonymous: bool = False  # development only: default tenant, full scope, no key
 
     methodology_dir: Path = Path(__file__).resolve().parents[4] / "methodology"
 

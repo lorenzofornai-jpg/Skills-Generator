@@ -24,6 +24,8 @@ dependencies = [
     "structlog>=24.4",
     "boto3>=1.35",
     "python-multipart>=0.0.12",
+    "httpx>=0.27",
+    "pyjwt[crypto]>=2.9",
 ]
 
 [project.optional-dependencies]
@@ -50,6 +52,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["E501"]  # test data is real business text
+"src/skillsgen/mcp/snippets.py" = ["E501"]  # user-facing instructions
 
 [tool.mypy]
 python_version = "3.12"

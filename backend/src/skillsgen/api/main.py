@@ -1,6 +1,6 @@
-"""FastAPI application: REST API and MCP Streamable HTTP endpoint at /mcp."""
+"""FastAPI application: REST API, MCP Streamable HTTP endpoint at /mcp (authenticated), frontend."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -11,34 +11,49 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from skillsgen import __version__
-from skillsgen.api.deps import get_session_factory
-from skillsgen.api.routers import changesets, documents, skills, taxonomy
+from skillsgen.api.routers import changesets, documents, mcp_profiles, skills, taxonomy
+from skillsgen.core.config import get_settings
+from skillsgen.mcp.auth import McpAuthMiddleware, ProfileResolver
+from skillsgen.mcp.backend import PostgresBackend
 from skillsgen.mcp.server import build_server
-from skillsgen.methodology import default_methodology
-from skillsgen.search import PostgresSkillStore
+from skillsgen.methodology import Methodology, default_methodology
 
 
-class _McpMount:
-    """ASGI entry for /mcp. The MCP session manager can run only once per instance, so a fresh server is
-    built at every application startup (tests start the app many times; uvicorn once)."""
+class McpRuntime:
+    """Built at every application startup: the MCP session manager can run only once per instance
+    (tests start the app many times; uvicorn once). `backend_factory` is replaceable in tests."""
 
     def __init__(self) -> None:
+        self.backend_factory: Callable[[Methodology], PostgresBackend] = PostgresBackend
         self.app: ASGIApp | None = None
+        self.resolver: ProfileResolver | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if self.app is None:
             raise RuntimeError("MCP server not started")
         await self.app(scope, receive, send)
 
+    def get_resolver(self) -> ProfileResolver:
+        if self.resolver is None:
+            raise RuntimeError("MCP server not started")
+        return self.resolver
 
-mcp_mount = _McpMount()
+
+mcp_runtime = McpRuntime()
+
+
+def _metadata_url() -> str:
+    base = get_settings().mcp_public_url.rsplit("/mcp", 1)[0]
+    return f"{base}/.well-known/oauth-protected-resource"
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    # M1: one tenant (SKILLSGEN_DEFAULT_TENANT_ID). M3 resolves tenant and scope from the MCP profile.
-    server = build_server(PostgresSkillStore(get_session_factory()))
-    mcp_mount.app = server.streamable_http_app(streamable_http_path="/")
+    m = default_methodology()
+    backend = mcp_runtime.backend_factory(m)
+    mcp_runtime.resolver = backend.resolver()
+    server = build_server(backend=backend, methodology=m)
+    mcp_runtime.app = server.streamable_http_app(streamable_http_path="/")
     # A mounted sub-app's lifespan does not run: start the MCP session manager here.
     async with server.session_manager.run():
         yield
@@ -49,7 +64,8 @@ app.include_router(documents.router)
 app.include_router(changesets.router)
 app.include_router(skills.router)
 app.include_router(taxonomy.router)
-app.mount("/mcp", mcp_mount)
+app.include_router(mcp_profiles.router)
+app.mount("/mcp", McpAuthMiddleware(mcp_runtime, mcp_runtime.get_resolver, _metadata_url()))
 
 
 @app.get("/health")
@@ -63,6 +79,20 @@ def methodology() -> dict[str, Any]:
     return m.model_dump(mode="json", exclude={"base_dir"})
 
 
+@app.get("/.well-known/oauth-protected-resource", include_in_schema=False)
+@app.get("/.well-known/oauth-protected-resource/mcp", include_in_schema=False)
+def protected_resource_metadata() -> dict[str, Any]:
+    """RFC 9728: tells MCP clients (Claude.ai, ChatGPT…) which authorization server issues tokens."""
+    s = get_settings()
+    return {
+        "resource": s.mcp_public_url,
+        "authorization_servers": [s.oidc_issuer],
+        "bearer_methods_supported": ["header"],
+        "scopes_supported": ["openid", "skills"],
+        "resource_name": "Skills Generator",
+    }
+
+
 # Production build of the frontend, if present (in development Vite serves it on :5173).
 # Any other GET path returns index.html so that client-side routes (/skills/SK-0001) work on reload.
 _dist = Path(__file__).resolve().parents[4] / "frontend" / "dist"
@@ -71,7 +101,7 @@ if _dist.is_dir():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str) -> FileResponse:
-        if path.startswith(("api/", "mcp")):
+        if path == "mcp" or path.startswith(("api/", "mcp/", ".well-known/")):
             raise HTTPException(404)
         file = _dist / path
         return FileResponse(file if path and file.is_file() else _dist / "index.html")

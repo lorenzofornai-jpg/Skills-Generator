@@ -28,7 +28,7 @@ from skillsgen.domain.models import (
     TaxonomyNode,
 )
 from skillsgen.domain.schemas import SkillDocument
-from skillsgen.search import PostgresSkillStore
+from skillsgen.search import PostgresSkillStore, configured_embedder, refresh_if_configured
 from skillsgen.skills import render_skill_md
 from skillsgen.skills.export import export_zip
 from skillsgen.skills.repository import load_skill_document
@@ -127,7 +127,9 @@ def list_skills(
         rows = [r for r in rows if root and r[3] and (r[3] == root or r[3].startswith(root + "."))]
     scores: dict[str, float] | None = None
     if q:
-        store = PostgresSkillStore(factory, include_drafts=True, methodology=m)
+        store = PostgresSkillStore(
+            factory, include_drafts=True, methodology=m, embedder=configured_embedder()
+        )
         scores = {c.code: c.score for c in store.search(q, top_k=50)}
         rows = [r for r in rows if r[0].code in scores]
     items = [
@@ -212,6 +214,7 @@ def get_skill_version(
 
 
 def _edited(session: SessionDep, code: str, result: ApplyResult) -> EditResult:
+    refresh_if_configured(session)
     skill = _skill_or_404(session, code)
     return EditResult(version=skill.version, applied=result.applied)
 

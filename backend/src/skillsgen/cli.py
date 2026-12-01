@@ -53,6 +53,7 @@ def cmd_ingest(args: argparse.Namespace) -> None:
         return
 
     from skillsgen.core.db import tenant_session
+    from skillsgen.search import configured_embedder, refresh_if_configured
 
     tenant = uuid.UUID(args.tenant)
     with tenant_session(tenant) as session:
@@ -65,6 +66,7 @@ def cmd_ingest(args: argparse.Namespace) -> None:
             m,
             comp.meta_writer,
             adjudicator=comp.adjudicator,
+            embedder=configured_embedder(),
         )
         if result.changeset is None:
             print("Versione già caricata: nessuna modifica.")
@@ -75,6 +77,7 @@ def cmd_ingest(args: argparse.Namespace) -> None:
             from skillsgen.changesets import apply_changeset
 
             applied = apply_changeset(session, result.changeset, m, approve_all=True)
+            refresh_if_configured(session)
             print(f"Applicate {applied.applied} operazioni. Nuove: {', '.join(applied.created_skills)}")
             if applied.updated_skills:
                 print(f"Aggiornate: {', '.join(applied.updated_skills)}")
@@ -92,6 +95,9 @@ def cmd_approve(args: argparse.Namespace) -> None:
         if cs is None:
             sys.exit("Changeset non trovato")
         res = apply_changeset(session, cs, m, approve_all=True)
+        from skillsgen.search import refresh_if_configured
+
+        refresh_if_configured(session)
         print(f"Applicate {res.applied} operazioni; nuove skills: {', '.join(res.created_skills) or '-'}")
 
 
@@ -111,6 +117,18 @@ def cmd_export(args: argparse.Namespace) -> None:
         docs = [load_skill_document(session, sk) for sk in skills]
     Path(args.out).write_bytes(export_zip(docs, m, citations=not args.no_citations))
     print(f"{len(docs)} skills esportate in {args.out}")
+
+
+def cmd_reindex(args: argparse.Namespace) -> None:
+    from skillsgen.core.db import tenant_session
+    from skillsgen.search import configured_embedder, refresh_embeddings
+
+    embedder = configured_embedder()
+    if embedder is None:
+        sys.exit("Nessun provider di embeddings: imposta SKILLSGEN_EMBEDDING_PROVIDER")
+    with tenant_session(uuid.UUID(args.tenant)) as session:
+        n_skills, n_elements = refresh_embeddings(session, embedder, rebuild=args.rebuild)
+    print(f"Indicizzati con {embedder.name}: {n_skills} skills, {n_elements} elementi")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -136,6 +154,11 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--tenant", default=str(DEFAULT_TENANT))
     e.add_argument("--no-citations", action="store_true", help="Rimuove i riferimenti [src:...]")
     e.set_defaults(func=cmd_export)
+
+    r = sub.add_parser("reindex", help="Calcola gli embeddings mancanti (--rebuild: tutti)")
+    r.add_argument("--tenant", default=str(DEFAULT_TENANT))
+    r.add_argument("--rebuild", action="store_true", help="Ricalcola tutto (dopo un cambio di modello)")
+    r.set_defaults(func=cmd_reindex)
 
     args = parser.parse_args(argv)
     args.func(args)

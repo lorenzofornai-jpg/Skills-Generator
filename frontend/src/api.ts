@@ -156,6 +156,59 @@ export interface Methodology {
   skill: { sections: { id: Section; heading: string; numbered: boolean }[] };
 }
 
+export type Platform = "claude" | "claude_code" | "chatgpt" | "copilot_studio" | "n8n" | "llama" | "other";
+
+export interface McpProfile {
+  id: string;
+  name: string;
+  description: string;
+  platform: Platform;
+  auth_type: "api_key" | "oauth";
+  key_prefix: string | null;
+  oauth_client_id: string | null;
+  scope_node_codes: string[];
+  enabled_tools: string[];
+  custom_tools: boolean;
+  include_drafts: boolean;
+  allow_proposals: boolean;
+  rate_limit_per_min: number;
+  active: boolean;
+  created_at: string;
+  calls_7d: number;
+  no_match_7d: number;
+  last_call: string | null;
+}
+
+export interface ProfileInput {
+  name: string;
+  description?: string;
+  platform: Platform;
+  auth_type: "api_key" | "oauth";
+  oauth_client_id?: string | null;
+  scope_node_codes: string[];
+  enabled_tools: string[];
+  include_drafts: boolean;
+  allow_proposals: boolean;
+  rate_limit_per_min: number;
+}
+
+export interface Snippet {
+  target: string;
+  title: string;
+  format: string;
+  content: string;
+  notes: string;
+}
+
+export interface Usage {
+  calls: number;
+  by_tool: Record<string, number>;
+  top_skills: [string, number][];
+  no_match_queries: { query: string; count: number; last: string }[];
+  outcomes: Record<string, number>;
+  recent: { at: string; tool: string; arguments: Record<string, unknown>; ms: number; no_match: boolean }[];
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -247,5 +300,16 @@ export const api = {
   deleteElement: (code: string, key: string) =>
     request<{ version: string }>("DELETE", `/api/skills/${code}/elements/${key}`),
   taxonomy: () => request<TaxonomyNode[]>("GET", "/api/taxonomy"),
+  mcpTools: () => request<{ name: string; description: string }[]>("GET", "/api/mcp-tools"),
+  mcpDefaults: () => request<Record<string, string[]>>("GET", "/api/mcp-tools/defaults"),
+  profiles: () => request<McpProfile[]>("GET", "/api/mcp-profiles"),
+  createProfile: (body: ProfileInput) =>
+    request<{ profile: McpProfile; api_key: string | null }>("POST", "/api/mcp-profiles", body),
+  patchProfile: (id: string, body: Partial<ProfileInput> & { active?: boolean }) =>
+    request<McpProfile>("PATCH", `/api/mcp-profiles/${id}`, body),
+  rotateKey: (id: string) =>
+    request<{ profile: McpProfile; api_key: string | null }>("POST", `/api/mcp-profiles/${id}/rotate-key`),
+  snippets: (id: string) => request<Snippet[]>("GET", `/api/mcp-profiles/${id}/snippets`),
+  usage: (id: string) => request<Usage>("GET", `/api/mcp-profiles/${id}/usage`),
   renameNode: (code: string, name: string) => request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, { name }),
 };

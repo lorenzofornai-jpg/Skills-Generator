@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { api, currentUser, setCurrentUser } from "./api";
+import { McpProfileDetailPage, McpProfilesPage } from "./features/mcp/McpProfilesPage";
 import { ReviewDetailPage, ReviewListPage } from "./features/review/ReviewPages";
 import { SkillEditorPage } from "./features/skills/SkillEditorPage";
 import { SkillsListPage } from "./features/skills/SkillsListPage";
@@ -62,10 +63,8 @@ export function App() {
           <Route path="/taxonomy" element={<TaxonomyPage />} />
           <Route path="/skills" element={<SkillsListPage />} />
           <Route path="/skills/:code" element={<SkillEditorPage />} />
-          <Route
-            path="/mcp-profiles"
-            element={<Placeholder title="Profili MCP" text="Configurazione per Claude.ai, ChatGPT, Copilot Studio, n8n e LLaMA: milestone M3." />}
-          />
+          <Route path="/mcp-profiles" element={<McpProfilesPage />} />
+          <Route path="/mcp-profiles/:id" element={<McpProfileDetailPage />} />
           <Route
             path="/improvement"
             element={<Placeholder title="Auto-miglioramento" text="Proposte, eval e approvazioni della metodologia: milestone M4." />}

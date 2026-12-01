@@ -12,7 +12,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from rapidfuzz import fuzz
 
-from skillsgen.llm import LLMClient, render_template
+from skillsgen.llm import LLMClient, cosine, render_template
 from skillsgen.methodology import Methodology
 from skillsgen.reconciliation.decision import MatchClass
 
@@ -32,6 +32,7 @@ class ElementView:
     text: str
     structured: dict[str, Any] | None = None
     documents: frozenset[str] = frozenset()  # document codes of the sources
+    embedding: tuple[float, ...] | None = field(default=None, compare=False, hash=False)
 
 
 @dataclass
@@ -92,10 +93,13 @@ def _content_tokens(text: str) -> set[str]:
     return {t for t in re.findall(r"[a-zà-ü0-9]+", text.lower()) if t not in STOPWORDS and len(t) > 2}
 
 
-def score(candidate: ElementView, existing: ElementView) -> float:
-    """0-1 similarity: text, boosted when rules test the same facts; small penalty across sections."""
+def score(candidate: ElementView, existing: ElementView, semantic: bool = False) -> float:
+    """0-1 similarity: text, boosted when rules test the same facts; small penalty across sections.
+    With `semantic`, embedding similarity can raise the score (paraphrases with few shared words)."""
     a, b = candidate.text.lower(), existing.text.lower()
     text_score = max(fuzz.ratio(a, b), fuzz.token_set_ratio(a, b) * 0.95) / 100
+    if semantic and candidate.embedding is not None and existing.embedding is not None:
+        text_score = max(text_score, cosine(candidate.embedding, existing.embedding) * 0.97)
     fa, fb = condition_fields(candidate.structured), condition_fields(existing.structured)
     if fa and fb:
         overlap = len(set(fa) & set(fb)) / len(set(fa) | set(fb))
@@ -106,9 +110,9 @@ def score(candidate: ElementView, existing: ElementView) -> float:
 
 
 def best_match(
-    candidate: ElementView, pool: list[ExistingRef], exclude: set[UUID]
+    candidate: ElementView, pool: list[ExistingRef], exclude: set[UUID], semantic: bool = False
 ) -> tuple[ExistingRef, float] | None:
-    scored = [(e, score(candidate, e.view)) for e in pool if e.id not in exclude]
+    scored = [(e, score(candidate, e.view, semantic)) for e in pool if e.id not in exclude]
     return max(scored, key=lambda x: x[1], default=None)
 
 
@@ -124,12 +128,16 @@ class Judgement(BaseModel):
 
 
 class Adjudicator(Protocol):
+    semantic: bool  # whether embedding similarity may bring pairs to this adjudicator
+
     def judge(self, candidate: ElementView, existing: ExistingRef, similarity: float) -> Judgement: ...
 
 
 class HeuristicAdjudicator:
     """Deterministic rules. Values (numbers, rule conditions) decide between equivalence and change;
     a change against a *different* document is a contradiction, against the same document a modification."""
+
+    semantic = False  # rules on wording and values: paraphrases are left to a model
 
     def __init__(self, methodology: Methodology) -> None:
         rec = methodology.reconciliation
@@ -186,6 +194,8 @@ class HeuristicAdjudicator:
 
 class LLMAdjudicator:
     """Model judgement for the ambiguous band; clear cases are left to the heuristic (cost control)."""
+
+    semantic = True
 
     def __init__(self, llm: LLMClient, methodology: Methodology) -> None:
         self.llm = llm
