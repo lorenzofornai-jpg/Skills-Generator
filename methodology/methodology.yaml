@@ -1,6 +1,6 @@
 # Default methodology (seed of the MethodologyVersion registry).
 # Everything that depends on "current best practice" lives here, not in code. See docs/adr/0003.
-version: "1.0.0"
+version: "1.1.0"
 language: it
 
 skill:
@@ -72,6 +72,9 @@ extraction:
 composition:
   # rapidfuzz token_set_ratio (0-100) above which two activity names are the same activity
   activity_merge_threshold: 88
+  # an activity with no procedure steps but with scope items is the document's general part, not a task:
+  # its elements go to the process (composite) skill instead of a separate skill without a procedure
+  fold_scope_only_activities: true
   first_skill_version: "0.1.0"
 
 reconciliation:

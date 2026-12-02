@@ -224,6 +224,10 @@ def compose_skills(
         else:
             groups.setdefault(canon[el.activity.strip().lower()], []).append((el, src))
 
+    if methodology.composition.get("fold_scope_only_activities", False):
+        for activity in [a for a, items in groups.items() if _is_general_part(items)]:
+            process_items += groups.pop(activity)
+
     skills: list[SkillDraft] = []
     for i, (activity, items) in enumerate(groups.items(), start=1):
         elements = _to_draft_elements(items)
@@ -246,6 +250,12 @@ def compose_skills(
     if skills or process_items:
         skills.append(_composite(identity, skills, process_items, write_meta))
     return Composition(process_title=process, document_code=identity.code, skills=skills)
+
+
+def _is_general_part(items: list[tuple[ExtractedElement, DraftSource]]) -> bool:
+    """Scope/definitions without any step or decision: the document's general part, not an activity."""
+    sections = {el.section for el, _ in items}
+    return Section.SCOPE in sections and Section.PROCEDURE not in sections
 
 
 def _locator_key(locator: str) -> tuple[int, ...]:

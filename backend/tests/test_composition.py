@@ -113,3 +113,35 @@ def test_llm_extractor_fills_prompt_and_propagates_activities(methodology):
     assert "SOP-SUP-001" in first and "§2.1" in first and "{{" not in first
     assert "(nessuna)" in first
     assert "Fare X 1" in second  # activities found so far are fed to later chunks
+
+
+def test_scope_only_activity_is_folded_into_process_skill(methodology):
+    """A general section (scope, definitions) labelled with a catch-all activity must not become a skill
+    without a procedure: its elements go to the composite."""
+    from skillsgen.ingestion import Chunk
+
+    text = "# KYC-001 Customer Due Diligence\n\n## 2 Scope\n\nScope.\n\n## 3 Identify\n\nSteps.\n"
+    ident = identify_document(text, methodology)
+    chunks = [c for c in chunk_markdown(text, methodology) if not c.skipped]
+
+    def el(section: str, kind: str, activity: str, text: str) -> ExtractedElement:
+        return ExtractedElement(section=section, kind=kind, activity=activity, text=text)
+
+    general, specific = "Eseguire adeguata verifica", "Identificare il cliente"
+    by_chunk = {
+        chunks[0].locator: [
+            el("scope", "item", general, "Si applica alle persone fisiche."),
+            el("rules", "rule", general, "È titolare effettivo chi possiede almeno il 25%."),
+        ],
+        chunks[-1].locator: [el("procedure", "step", specific, "Raccogliere un documento d'identità.")],
+    }
+
+    class Fake:
+        def extract(self, chunk: Chunk, ctx: object) -> ChunkExtraction:
+            return ChunkExtraction(elements=by_chunk.get(chunk.locator, []))
+
+    comp = compose_skills(ident, extract_document(ident, chunks, Fake()), methodology)
+    assert [s.title for s in comp.skills if s.type is not SkillType.COMPOSITE] == [specific]
+    composite = comp.composite
+    assert composite is not None
+    assert {e.section.value for e in composite.elements} >= {"scope", "rules", "procedure"}
