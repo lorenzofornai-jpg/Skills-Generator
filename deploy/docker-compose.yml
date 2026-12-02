@@ -1,3 +1,6 @@
+# Avvio completo:    docker compose -f deploy/docker-compose.yml up -d --build
+# Poi apri:          http://localhost:8000
+# Servizi opzionali: --profile auth (Keycloak per OAuth), --profile storage (MinIO)
 name: skillsgen
 
 services:
@@ -14,6 +17,20 @@ services:
       interval: 5s
       retries: 10
 
+  app:
+    build: {context: .., dockerfile: backend/Dockerfile}
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      SKILLSGEN_DATABASE_URL: postgresql+psycopg://skillsgen:skillsgen@postgres:5432/skillsgen
+      SKILLSGEN_S3_ENDPOINT: http://minio:9000
+      SKILLSGEN_OIDC_ISSUER: http://keycloak:8080/realms/skillsgen
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+
   minio:
     image: minio/minio:latest
     command: server /data --console-address ":9001"
@@ -22,6 +39,7 @@ services:
       MINIO_ROOT_PASSWORD: minioadmin
     ports: ["9000:9000", "9001:9001"]
     volumes: [miniodata:/data]
+    profiles: [storage]
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
@@ -31,30 +49,7 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     ports: ["8080:8080"]
     volumes: ["./keycloak:/opt/keycloak/data/import:ro"]
-
-  api:
-    build: {context: .., dockerfile: backend/Dockerfile}
-    command: >-
-      sh -c "alembic upgrade head && uvicorn skillsgen.api.main:app --host 0.0.0.0 --port 8000"
-    env_file: ../.env
-    environment:
-      SKILLSGEN_DATABASE_URL: postgresql+psycopg://skillsgen:skillsgen@postgres:5432/skillsgen
-      SKILLSGEN_S3_ENDPOINT: http://minio:9000
-      SKILLSGEN_OIDC_ISSUER: http://keycloak:8080/realms/skillsgen
-    ports: ["8000:8000"]
-    depends_on:
-      postgres: {condition: service_healthy}
-    profiles: [app]
-
-  worker:
-    build: {context: .., dockerfile: backend/Dockerfile}
-    command: procrastinate --app=skillsgen.workers.app.app worker
-    env_file: ../.env
-    environment:
-      SKILLSGEN_DATABASE_URL: postgresql+psycopg://skillsgen:skillsgen@postgres:5432/skillsgen
-    depends_on:
-      postgres: {condition: service_healthy}
-    profiles: [app]
+    profiles: [auth]
 
   # Langfuse (LLM tracing and eval datasets) can be added as an optional profile:
   # see https://langfuse.com/self-hosting for its own compose file.
