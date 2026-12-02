@@ -38,7 +38,6 @@ class Settings(BaseSettings):
     mcp_allow_anonymous: bool = False  # development only: default tenant, full scope, no key
 
     methodology_dir: Path = Path(__file__).resolve().parents[4] / "methodology"
-    frontend_dist: Path = Path(__file__).resolve().parents[4] / "frontend" / "dist"
 
     improvement_enabled: bool = False
     improvement_monthly_budget_usd: float = 50.0

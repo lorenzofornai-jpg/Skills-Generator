@@ -36,29 +36,11 @@ Le decisioni sono registrate in [`docs/adr/`](docs/adr/).
 | `deploy/` | Docker Compose, Helm, Keycloak |
 | `docs/` | architettura, modello dati, ADR |
 
-## Avvio rapido (Docker)
-
-Serve solo [Docker Desktop](https://www.docker.com/products/docker-desktop/).
-
-```bash
-git clone https://github.com/lorenzofornai-jpg/Skills-Generator.git
-cd Skills-Generator
-cp .env.example .env          # poi inserisci SKILLSGEN_ANTHROPIC_API_KEY nel file .env
-docker compose -f deploy/docker-compose.yml up -d --build
-```
-
-Apri **http://localhost:8000**. Il primo avvio impiega qualche minuto (costruzione delle immagini); il database
-viene creato e aggiornato automaticamente a ogni avvio.
-
-- Log: `docker compose -f deploy/docker-compose.yml logs -f app`
-- Fermare: `docker compose -f deploy/docker-compose.yml down` (i dati restano nel volume `pgdata`)
-- Aggiornare dopo un `git pull`: ripeti il comando `up -d --build`
-
-## Avvio per sviluppo (senza Docker per l'APP)
+## Avvio rapido (sviluppo)
 
 ```bash
 cp .env.example .env
-docker compose -f deploy/docker-compose.yml up -d postgres
+docker compose -f deploy/docker-compose.yml up -d postgres minio keycloak
 
 cd backend
 python -m venv .venv && source .venv/bin/activate

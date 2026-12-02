@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -94,7 +95,7 @@ def protected_resource_metadata() -> dict[str, Any]:
 
 # Production build of the frontend, if present (in development Vite serves it on :5173).
 # Any other GET path returns index.html so that client-side routes (/skills/SK-0001) work on reload.
-_dist = get_settings().frontend_dist
+_dist = Path(__file__).resolve().parents[4] / "frontend" / "dist"
 if _dist.is_dir():
     app.mount("/assets", StaticFiles(directory=_dist / "assets"), name="assets")
 
