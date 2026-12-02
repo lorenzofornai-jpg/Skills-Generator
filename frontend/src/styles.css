@@ -145,3 +145,12 @@ label > span { display: block; margin-bottom: 3px; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0; }
 label.check { display: flex; align-items: center; gap: 6px; margin: 2px 0; font-size: 13px; }
 label.check input { width: auto; }
+
+/* in-progress jobs */
+.spinner { width: 16px; height: 16px; border: 2px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; flex: none; }
+.spinner.light { border-color: #3d5250; border-top-color: #fff; width: 12px; height: 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.job-banner { display: flex; gap: 12px; align-items: flex-start; background: var(--accent-soft); border: 1px solid #c7dedb; border-radius: var(--radius); padding: 12px 14px; margin-bottom: 16px; }
+.job-banner .spinner { margin-top: 2px; }
+.progress.indeterminate div { width: 30% !important; animation: slide 1.2s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }

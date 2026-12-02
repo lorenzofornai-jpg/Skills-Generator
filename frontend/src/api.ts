@@ -138,6 +138,8 @@ export interface Job {
   done: number;
   total: number;
   message: string;
+  phase: "" | "extracting" | "composing" | "reconciling" | "saving";
+  uses_llm: boolean;
   changeset_id: string | null;
   created_at: string;
 }

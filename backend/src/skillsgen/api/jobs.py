@@ -12,6 +12,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 JobStatus = Literal["queued", "running", "done", "duplicate", "failed"]
+# pipeline stage shown in the UI while running (labels live in the frontend)
+JobPhase = Literal["", "extracting", "composing", "reconciling", "saving"]
 
 
 class Job(BaseModel):
@@ -21,6 +23,8 @@ class Job(BaseModel):
     done: int = 0
     total: int = 0
     message: str = ""
+    phase: JobPhase = ""
+    uses_llm: bool = False  # extraction calls Claude (vs a golden YAML)
     changeset_id: uuid.UUID | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -30,8 +34,8 @@ class JobRegistry:
         self._jobs: dict[uuid.UUID, Job] = {}
         self._lock = threading.Lock()
 
-    def create(self, filename: str) -> Job:
-        job = Job(filename=filename)
+    def create(self, filename: str, uses_llm: bool = False) -> Job:
+        job = Job(filename=filename, uses_llm=uses_llm)
         with self._lock:
             self._jobs[job.id] = job
         return job

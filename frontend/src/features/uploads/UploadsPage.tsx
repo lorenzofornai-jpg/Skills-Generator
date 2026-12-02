@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, type Job } from "../../api";
 import { Badge, Empty, ErrorBox, PageHead, formatDate } from "../../ui";
+import { ActiveJobsBanner, Spinner, phaseLabel, useJobs } from "./jobProgress";
 
 const JOB_LABELS: Record<Job["status"], string> = {
   queued: "in coda",
-  running: "estrazione",
+  running: "in corso",
   done: "completato",
   duplicate: "già caricato",
   failed: "errore",
@@ -33,19 +34,21 @@ function JobRow({ job }: { job: Job }) {
     <tr>
       <td>{current.filename}</td>
       <td>
-        <Badge
-          value={current.status === "done" ? "applied" : current.status === "failed" ? "rejected" : "pending"}
-          label={JOB_LABELS[current.status]}
-        />
-        {current.status === "running" && (
+        <span className="row" style={{ gap: 6 }}>
+          {active && <Spinner />}
+          <Badge
+            value={current.status === "done" ? "applied" : current.status === "failed" ? "rejected" : "pending"}
+            label={JOB_LABELS[current.status]}
+          />
+        </span>
+        {current.status === "running" && current.phase === "extracting" && (
           <div className="progress" title={`${current.done}/${current.total} brani`}>
             <div style={{ width: `${pct}%` }} />
           </div>
         )}
       </td>
       <td className="small">
-        {current.message}
-        {current.status === "running" && current.total > 0 && ` · ${current.done}/${current.total} brani`}
+        {current.status === "queued" || current.status === "running" ? `${phaseLabel(current)}…` : current.message}
       </td>
       <td>{current.changeset_id && <Link to={`/review/${current.changeset_id}`}>Rivedi →</Link>}</td>
     </tr>
@@ -58,7 +61,7 @@ export function UploadsPage() {
   const [golden, setGolden] = useState<File | null>(null);
   const [over, setOver] = useState(false);
   const docs = useQuery({ queryKey: ["documents"], queryFn: api.documents });
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: api.jobs });
+  const jobs = useJobs();
   const upload = useMutation({
     mutationFn: () => api.upload(file!, golden),
     onSuccess: () => {
@@ -80,6 +83,7 @@ export function UploadsPage() {
         title="Caricamenti"
         subtitle="Ogni documento caricato genera un changeset da rivedere: nulla viene pubblicato senza approvazione."
       />
+      <ActiveJobsBanner />
       <div className="panel">
         <div
           className={`drop ${over ? "over" : ""}`}
@@ -102,7 +106,7 @@ export function UploadsPage() {
         </details>
         <div className="row" style={{ marginTop: 12 }}>
           <button className="primary" disabled={!file || upload.isPending} onClick={() => upload.mutate()}>
-            {upload.isPending ? "Invio…" : "Carica ed estrai"}
+            {upload.isPending ? "Invio del file…" : "Carica ed estrai"}
           </button>
           <ErrorBox error={upload.error} />
         </div>

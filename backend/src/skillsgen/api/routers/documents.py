@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from skillsgen.api.deps import FactoryDep, MethodologyDep, SessionDep, TenantDep, UserDep
 from skillsgen.api.jobs import Job, jobs
 from skillsgen.domain.models import Chunk, Document, DocumentVersion
+from skillsgen.extraction import LLMExtractor
 from skillsgen.ingestion import to_markdown
 from skillsgen.ingestion.converters import UnsupportedFormatError
 from skillsgen.methodology import Methodology
@@ -84,7 +85,7 @@ def _run_job(
     m: Methodology,
     user: str,
 ) -> None:
-    jobs.update(job.id, status="running", message="Estrazione in corso")
+    jobs.update(job.id, status="running", message="")
     try:
         with factory() as session:
             result = ingest(
@@ -99,6 +100,7 @@ def _run_job(
                 adjudicator=components.adjudicator,
                 embedder=configured_embedder(),
                 on_progress=lambda done, total: jobs.update(job.id, done=done, total=total),
+                on_phase=lambda phase: jobs.update(job.id, phase=phase),
             )
             if result.changeset is None:
                 jobs.update(job.id, status="duplicate", message="Questa versione è già stata caricata")
@@ -106,11 +108,12 @@ def _run_job(
             jobs.update(
                 job.id,
                 status="done",
+                phase="",
                 message=result.changeset.summary,
                 changeset_id=result.changeset.id,
             )
     except Exception as exc:  # reported to the UI; the transaction is rolled back
-        jobs.update(job.id, status="failed", message=f"{type(exc).__name__}: {exc}")
+        jobs.update(job.id, status="failed", phase="", message=f"{type(exc).__name__}: {exc}")
 
 
 @router.post("/documents", response_model=Job, status_code=202)
@@ -133,7 +136,7 @@ async def upload_document(
         except (UnsupportedFormatError, UnicodeDecodeError) as exc:
             raise HTTPException(415, str(exc)) from exc
     components = _components(m, await golden.read() if golden else None)
-    job = jobs.create(name)
+    job = jobs.create(name, uses_llm=isinstance(components.extractor, LLMExtractor))
     threading.Thread(
         target=_run_job, args=(job, factory, tenant, text, components, m, user), daemon=True
     ).start()

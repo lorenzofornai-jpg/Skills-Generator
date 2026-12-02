@@ -1,5 +1,6 @@
 """Ingestion pipeline: identify → chunk → register → extract → compose → reconcile → changeset."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -70,6 +71,10 @@ class Existing:
     ranks: dict[str, int]
 
 
+PhaseCallback = Callable[[str], None]
+"""Called with the stage being entered: extracting, composing, reconciling, saving."""
+
+
 def propose(
     identity: DocumentIdentity,
     chunks: list[Chunk],
@@ -82,12 +87,20 @@ def propose(
     version: VersionContext | None = None,
     authority_rank: int = 50,
     embedder: Embedder | None = None,
+    on_phase: PhaseCallback | None = None,
 ) -> tuple[Composition, TaxonomyProposal, ProposedChangeset]:
+    def phase(name: str) -> None:
+        if on_phase:
+            on_phase(name)
+
     existing = existing or Existing([], [], {})
     known = [s.title for s in existing.skills]
+    phase("extracting")
     extracted = extract_document(identity, chunks, extractor, on_progress, known_activities=known)
+    phase("composing")
     composition = compose_skills(identity, extracted, methodology, meta_writer)
     taxonomy = bootstrap_taxonomy(composition)
+    phase("reconciling")
     changeset = build_changeset(
         composition,
         taxonomy,
@@ -229,6 +242,7 @@ def ingest(
     on_progress: ProgressCallback | None = None,
     adjudicator: Adjudicator | None = None,
     embedder: Embedder | None = None,
+    on_phase: PhaseCallback | None = None,
 ) -> IngestResult:
     """Register the document version and store a changeset for review. Nothing is published here."""
     identity = identify_document(text, methodology, filename=filename)
@@ -256,7 +270,10 @@ def ingest(
         version,
         registered.document.authority_rank,
         embedder,
+        on_phase,
     )
+    if on_phase:
+        on_phase("saving")
     changeset = save_changeset(
         session, tenant_id, proposed, document_version_id=registered.version.id, created_by=created_by
     )

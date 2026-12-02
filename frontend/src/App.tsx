@@ -8,6 +8,7 @@ import { SkillEditorPage } from "./features/skills/SkillEditorPage";
 import { SkillsListPage } from "./features/skills/SkillsListPage";
 import { TaxonomyPage } from "./features/taxonomy/TaxonomyPage";
 import { UploadsPage } from "./features/uploads/UploadsPage";
+import { Spinner, isActive, useJobs } from "./features/uploads/jobProgress";
 import { Empty, PageHead } from "./ui";
 
 function Placeholder({ title, text }: { title: string; text: string }) {
@@ -27,6 +28,7 @@ export function App() {
     refetchInterval: 15000,
   });
   const toReview = pending.data?.length ?? 0;
+  const running = useJobs().data?.filter(isActive).length ?? 0;
 
   return (
     <div className="layout">
@@ -35,7 +37,9 @@ export function App() {
           Skills Generator
           <small>process skills per agenti AI</small>
         </div>
-        <NavLink to="/uploads">Caricamenti</NavLink>
+        <NavLink to="/uploads" title={running ? "Elaborazione in corso" : undefined}>
+          Caricamenti {running > 0 && <Spinner light />}
+        </NavLink>
         <NavLink to="/review">
           Revisione {toReview > 0 && <span className="pill">{toReview}</span>}
         </NavLink>
