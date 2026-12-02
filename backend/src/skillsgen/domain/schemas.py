@@ -31,6 +31,40 @@ class RuleStructure(BaseModel):
     required_facts: list[str] = Field(default_factory=list)
 
 
+ConditionValue = bool | int | float | str | list[str] | list[float] | None
+
+
+class ConditionClause(BaseModel):
+    """Leaf condition used in LLM structured outputs (no recursion)."""
+
+    field: str
+    op: Operator
+    value: ConditionValue = None
+
+
+class ExtractedCondition(BaseModel):
+    """Non-recursive form of `Condition` for LLM structured outputs.
+
+    The structured-output API rejects self-referencing schemas, so the model gets one level of
+    nesting: either a single leaf (field/op/value) or an `all` / `any` group of leaves. Its dump
+    is a valid `Condition`.
+    """
+
+    field: str | None = None
+    op: Operator | None = None
+    value: ConditionValue = None
+    all: list[ConditionClause] | None = None
+    any: list[ConditionClause] | None = None
+
+
+class ExtractedRule(BaseModel):
+    """Non-recursive form of `RuleStructure` for LLM structured outputs."""
+
+    condition: ExtractedCondition
+    outcome: str
+    required_facts: list[str] = Field(default_factory=list)
+
+
 class SourceRef(BaseModel):
     document_code: str
     version: str
@@ -111,7 +145,7 @@ class ExtractedElement(BaseModel):
         description="'process' for principles/rules that apply across the whole process (e.g. "
         "segregation of duties), 'activity' otherwise",
     )
-    structured: RuleStructure | None = Field(
+    structured: ExtractedRule | None = Field(
         default=None, description="For rules and thresholds: machine-evaluable condition and outcome"
     )
     actors: list[str] = Field(default_factory=list)
