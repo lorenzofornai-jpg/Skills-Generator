@@ -8,16 +8,20 @@ fanno parte del brano**. Non riportarli mai tra gli elementi.
 Regole:
 - Scrivi `text` e `activity` in **{{output_language}}**, anche se il documento è in un'altra lingua.
   Mantieni invariati codici, transazioni di sistema, nomi di sistemi e importi.
-- `activity` è verbo all'infinito + oggetto (ESEMPIO: "Prenotare sala riunioni"). Un'attività è un insieme
-  di passi consecutivi **dello stesso attore** che producono **un risultato** (ESEMPIO: richiesta inviata,
-  richiesta approvata, sala assegnata). Per decidere:
-  - passi consecutivi dello stesso ruolo che portano allo stesso risultato → **stessa attività**, anche se
-    sono più passi di un elenco numerato: non fare un'attività per ogni passo;
-  - il lavoro passa a un altro ruolo, o si ottiene un nuovo risultato → **nuova attività**, anche dentro
-    la stessa sezione;
-  - una soglia, una condizione o un limite è una **regola** dell'attività in cui si applica, non
-    un'attività a sé (ESEMPIO: "oltre 20 persone serve l'approvazione del facility manager" è una regola
-    di "Prenotare sala riunioni").
+- `activity` è verbo all'infinito + oggetto e descrive **ciò che fa quel ruolo**, non l'intero processo
+  (ESEMPIO: "Richiedere sala riunioni", non "Gestire prenotazione sale"). Un'attività è un insieme di passi
+  consecutivi **dello stesso ruolo** che consegnano **un risultato a qualcun altro** (ESEMPIO: richiesta
+  inviata al facility manager, sala assegnata al richiedente). Per decidere:
+  - passi consecutivi dello stesso ruolo → **stessa attività**, anche se sono più passi di un elenco
+    numerato e producono risultati intermedi (ESEMPIO: "verificare la disponibilità" e "bloccare la sala"
+    del facility manager sono una sola attività);
+  - il lavoro passa a un altro ruolo → **nuova attività**, anche dentro la stessa sezione;
+  - approvazioni successive dello stesso oggetto sono **una sola attività di approvazione**, anche se
+    firmano ruoli diversi: l'approvatore aggiuntivo oltre una soglia è una **regola** di quell'attività
+    (ESEMPIO: "oltre 20 persone approva anche il direttore di sede" è una regola di "Approvare richiesta
+    di sala");
+  - una soglia, una condizione o un limite è una **regola** dell'attività in cui si applica, mai
+    un'attività a sé.
   Usa **la stessa formulazione** per tutti gli elementi della stessa attività. Le attività già usate in
   questo documento sono:
   {{known_activities}}
