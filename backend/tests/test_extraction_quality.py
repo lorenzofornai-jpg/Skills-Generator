@@ -131,3 +131,50 @@ def test_numbers_match_across_formats_and_codes_are_ignored(methodology):
     _, report = check_extraction([ExtractedChunk(chunk, extraction)], methodology)
     flagged = [text for _, text, _ in report.flagged]
     assert flagged == ["Termine 60 giorni solo oltre € 50 milioni."]  # 60 is not in the chunk
+
+
+def test_fragments_of_another_role_are_not_merged(methodology):
+    """Claude, told to split on hand-offs, gives one-step activities with different actors: they stay apart."""
+    text = SOP.read_text(encoding="utf-8")
+    identity = identify_document(text, methodology)
+    step = "procedure"
+    by_chunk = {
+        "§4": [
+            el(
+                step,
+                "step",
+                "Approvare nota spese",
+                "Il responsabile diretto verifica la coerenza delle spese e approva.",
+                actors=["Responsabile diretto"],
+            ),
+            el(
+                step,
+                "step",
+                "Approvare nota spese oltre soglia",
+                "Se il totale supera 1.000 € approva anche il Direttore.",
+                actors=["Direttore Amministrazione e Finanza"],
+            ),
+            el(
+                step,
+                "step",
+                "Rimborsare nota spese",
+                "La Contabilità controlla le ricevute e i limiti di spesa.",
+                actors=["Ufficio Contabilità"],
+            ),
+            el(
+                step,
+                "step",
+                "Rimborsare nota spese",
+                "La Contabilità registra e paga il rimborso in SAP S/4HANA.",
+                actors=["Ufficio Contabilità"],
+            ),
+        ]
+    }
+
+    class ByActor:
+        def extract(self, chunk: Chunk, ctx: object) -> ChunkExtraction:
+            return ChunkExtraction(elements=by_chunk.get(chunk.locator, []))
+
+    extracted = extract_document(identity, chunk_markdown(text, methodology), ByActor())
+    titles = {s.title for s in compose_skills(identity, extracted, methodology).skills}
+    assert {"Approvare nota spese", "Approvare nota spese oltre soglia", "Rimborsare nota spese"} <= titles

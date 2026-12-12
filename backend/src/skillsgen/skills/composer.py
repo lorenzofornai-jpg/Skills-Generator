@@ -263,6 +263,10 @@ def _steps(items: list[tuple[ExtractedElement, DraftSource]]) -> int:
     return sum(1 for el, _ in items if el.kind in ("step", "decision"))
 
 
+def _actors(items: list[tuple[ExtractedElement, DraftSource]]) -> set[str]:
+    return {actor.strip().lower() for el, _ in items for actor in el.actors if actor.strip()}
+
+
 def _steps_in(items: list[tuple[ExtractedElement, DraftSource]], locator: str) -> int:
     return _steps([(el, src) for el, src in items if src.locator == locator])
 
@@ -273,7 +277,8 @@ def _consolidate_fragments(
     """A model may name every step of a numbered list as its own activity. When a chunk holds at least
     `min_count` such fragments (activities found only in that chunk, with at most `max_steps` steps), they
     join the activity of that chunk with the most steps (the first one on a tie). One or two small
-    activities next to a larger one are legitimate (e.g. "change a purchase order") and stay apart."""
+    activities next to a larger one are legitimate (e.g. "change a purchase order") and stay apart, and so
+    does a fragment performed by roles the host does not involve: a hand-off is an activity boundary."""
 
     def home(items: list[tuple[ExtractedElement, DraftSource]]) -> str | None:
         locators = {src.locator for _, src in items}
@@ -290,8 +295,10 @@ def _consolidate_fragments(
             continue
 
         host = max(activities, key=lambda a: (_steps_in(groups[a], loc), -activities.index(a)))
+        host_actors = _actors(groups[host])
         for a in fragments:
-            if a != host and a in merged and host in merged:
+            other_roles = _actors(groups[a]) - host_actors
+            if a != host and a in merged and host in merged and not other_roles:
                 merged[host] += merged.pop(a)
     return merged
 

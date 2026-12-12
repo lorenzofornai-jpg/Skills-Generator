@@ -1,6 +1,6 @@
 # Default methodology (seed of the MethodologyVersion registry).
 # Everything that depends on "current best practice" lives here, not in code. See docs/adr/0003.
-version: "1.2.0"
+version: "1.3.0"
 language: it
 
 skill:
@@ -105,7 +105,8 @@ composition:
   fold_scope_only_activities: true
   # Activities found in a single chunk with at most fragment_max_steps steps/decisions are fragments when
   # the chunk holds at least fragment_min_count of them (a model that names every step as an activity):
-  # they join the activity of that chunk with the most steps.
+  # they join the activity of that chunk with the most steps, unless they are performed by another role
+  # (a hand-off is a real activity boundary).
   consolidate_fragmented_activities: true
   fragment_max_steps: 2
   fragment_min_count: 3

@@ -9,10 +9,17 @@ Regole:
 - Scrivi `text` e `activity` in **{{output_language}}**, anche se il documento è in un'altra lingua.
   Mantieni invariati codici, transazioni di sistema, nomi di sistemi e importi.
 - `activity` è verbo all'infinito + oggetto (ESEMPIO: "Prenotare sala riunioni"). Un'attività è un insieme
-  di passi che producono un risultato, non un singolo passo: i passi di uno stesso elenco numerato
-  appartengono di norma alla **stessa attività**. Una soglia o una condizione è una regola dell'attività in
-  cui si applica, non un'attività a sé. Usa **la stessa formulazione** per tutti gli elementi della stessa
-  attività. Le attività già usate in questo documento sono:
+  di passi consecutivi **dello stesso attore** che producono **un risultato** (ESEMPIO: richiesta inviata,
+  richiesta approvata, sala assegnata). Per decidere:
+  - passi consecutivi dello stesso ruolo che portano allo stesso risultato → **stessa attività**, anche se
+    sono più passi di un elenco numerato: non fare un'attività per ogni passo;
+  - il lavoro passa a un altro ruolo, o si ottiene un nuovo risultato → **nuova attività**, anche dentro
+    la stessa sezione;
+  - una soglia, una condizione o un limite è una **regola** dell'attività in cui si applica, non
+    un'attività a sé (ESEMPIO: "oltre 20 persone serve l'approvazione del facility manager" è una regola
+    di "Prenotare sala riunioni").
+  Usa **la stessa formulazione** per tutti gli elementi della stessa attività. Le attività già usate in
+  questo documento sono:
   {{known_activities}}
 - `scope: process` per ciò che vale per l'intero processo e non per una singola attività:
   - principi e regole trasversali (ESEMPIO: "le sale si prenotano solo dal portale");
@@ -24,6 +31,7 @@ Regole:
   snake_case, ricavati da ciò che il brano misura (ESEMPIO: `meeting_duration_hours`, `room_is_external`),
   operatori eq, ne, gt, gte, lt, lte, in,
   not_in, contains, exists, gruppi all / any. Se la regola non è esprimibile così, lascia `structured` vuoto.
+- Indica sempre in `actors` il ruolo che esegue il passo o a cui si applica la regola.
 - Una tabella di soglie o un elenco di limiti diventa una regola per riga, ciascuna con il suo valore e la
   sua unità: non riassumere più limiti in una sola regola generica.
 - Non inventare nulla che non sia nel brano. Se il brano non contiene elementi operativi (intestazioni,
