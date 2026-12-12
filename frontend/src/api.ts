@@ -250,12 +250,23 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     init.body = JSON.stringify(body);
     (init.headers as Record<string, string>)["Content-Type"] = "application/json";
   }
-  const res = await fetch(url, init);
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch {
+    throw new ApiError(0, "Il server dell'APP non risponde: controlla che uvicorn sia avviato nel terminale.");
+  }
   if (!res.ok) {
-    let detail = res.statusText;
+    // HTTP/2 has no status text: never show an empty error
+    let detail =
+      res.status >= 502
+        ? `Il server dell'APP non risponde (errore ${res.status}): controlla che uvicorn sia avviato nel terminale.`
+        : res.status >= 500
+          ? `Errore del server (${res.status}): il dettaglio è nel terminale dove gira uvicorn.`
+          : res.statusText || `Errore ${res.status}`;
     try {
       const data = await res.json();
-      detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+      if (data.detail) detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
     } catch {
       /* not JSON */
     }
