@@ -3,9 +3,12 @@
 Structured output uses Ollama's `format` parameter with the JSON schema: the server constrains decoding to
 the schema, and the reply is validated again with Pydantic. The methodology's model names (Claude ids) do
 not apply here: every task uses the model chosen in the settings.
+
+On CPU every token counts (a 7B model reads ~30 and writes ~4 tokens per second), so the prompt carries a
+compact digest of the schema instead of the full JSON schema, and asks for compact JSON without empty fields.
 """
 
-import json
+import re
 from typing import Any, TypeVar
 
 import httpx
@@ -16,8 +19,48 @@ from skillsgen.llm.client import LLMError
 T = TypeVar("T", bound=BaseModel)
 
 _JSON_HINT = (
-    "\n\nRispondi solo con un oggetto JSON conforme a questo schema, senza testo prima o dopo:\n{schema}"
+    "\n\nRispondi solo con JSON compatto su una riga, senza spazi o a capo superflui e senza testo prima o "
+    "dopo. Ometti i campi vuoti, nulli o con il valore predefinito. Struttura (* = obbligatorio):\n{digest}"
 )
+
+
+def _type(spec: dict[str, Any], defs: dict[str, Any]) -> str:
+    if "$ref" in spec:
+        name = str(spec["$ref"]).rsplit("/", 1)[-1]
+        target = defs.get(name, {})
+        return _type(target, defs) if "enum" in target else name  # enums are written inline
+    if "enum" in spec:
+        return "|".join(str(v) for v in spec["enum"])
+    if "anyOf" in spec:
+        options = [_type(o, defs) for o in spec["anyOf"] if o.get("type") != "null"]
+        return " o ".join(dict.fromkeys(options))
+    if spec.get("type") == "array":
+        return f"lista di {_type(spec.get('items', {}), defs)}"
+    return str(spec.get("type", "valore"))
+
+
+def _first_sentence(text: str, limit: int = 110) -> str:
+    sentence = re.split(r"\.\s+(?=[A-Z])", text.strip().split("\n")[0])[0].rstrip(".")
+    return sentence if len(sentence) <= limit else sentence[: limit - 1] + "…"
+
+
+def schema_digest(schema: dict[str, Any]) -> str:
+    """One line per object type: `Name: field* (type): description; ...`. Much shorter than the schema."""
+    defs = schema.get("$defs", {})
+    objects = {schema.get("title", "Risposta"): schema, **defs}
+    lines = []
+    for name, obj in objects.items():
+        if "properties" not in obj:
+            continue
+        required = set(obj.get("required", []))
+        fields = []
+        for field, spec in obj.get("properties", {}).items():
+            item = f"{field}{'*' if field in required else ''} ({_type(spec, defs)})"
+            if spec.get("description"):
+                item += f": {_first_sentence(spec['description'])}"
+            fields.append(item)
+        lines.append(f"- {name}: " + "; ".join(fields))
+    return "\n".join(lines)
 
 
 class OllamaClient:
@@ -50,13 +93,14 @@ class OllamaClient:
         if system:
             messages.append({"role": "system", "content": system})
         messages.append(
-            {"role": "user", "content": prompt + _JSON_HINT.format(schema=json.dumps(json_schema))}
+            {"role": "user", "content": prompt + _JSON_HINT.format(digest=schema_digest(json_schema))}
         )
         body: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "format": json_schema,
             "stream": False,
+            "keep_alive": "30m",  # loading a 7B model on CPU takes about a minute: keep it between calls
             "options": {"temperature": 0, "num_ctx": self.num_ctx, "num_predict": max_tokens},
         }
         last_error: Exception | None = None

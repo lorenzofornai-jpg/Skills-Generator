@@ -50,6 +50,9 @@ def test_structured_output_uses_configured_model_and_schema():
     assert body["format"] == ChunkExtraction.model_json_schema()
     assert body["stream"] is False and body["options"]["temperature"] == 0
     assert [m["role"] for m in body["messages"]] == ["system", "user"]
+    prompt = body["messages"][-1]["content"]
+    assert "$defs" not in prompt and "JSON compatto" in prompt  # digest, not the full schema
+    assert "section* (scope|prerequisites|procedure|" in prompt  # enums written inline
 
 
 def test_invalid_json_is_retried_once_then_fails():
