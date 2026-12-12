@@ -11,12 +11,20 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
-from skillsgen.api.deps import FactoryDep, MethodologyDep, SessionDep, TenantDep, UserDep
+from skillsgen.api.deps import (
+    FactoryDep,
+    MethodologyDep,
+    SessionDep,
+    SessionFactory,
+    TenantDep,
+    UserDep,
+)
 from skillsgen.api.jobs import Job, jobs
 from skillsgen.domain.models import Chunk, Document, DocumentVersion
 from skillsgen.extraction import LLMExtractor
 from skillsgen.ingestion import to_markdown
 from skillsgen.ingestion.converters import UnsupportedFormatError
+from skillsgen.llmconfig import load_llm_config
 from skillsgen.methodology import Methodology
 from skillsgen.search import configured_embedder
 from skillsgen.workers.components import Components, NoExtractorError, build_components
@@ -64,14 +72,16 @@ def list_documents(session: SessionDep) -> list[DocumentOut]:
     return out
 
 
-def _components(m: Methodology, golden_yaml: bytes | None) -> Components:
+def _components(m: Methodology, golden_yaml: bytes | None, factory: SessionFactory) -> Components:
     path = None
     if golden_yaml is not None:
         with tempfile.NamedTemporaryFile(suffix=".yaml", delete=False) as f:
             f.write(golden_yaml)
         path = Path(f.name)
     try:
-        return build_components(m, path)
+        with factory() as session:
+            llm = load_llm_config(session)
+        return build_components(m, path, llm)
     except NoExtractorError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -135,8 +145,10 @@ async def upload_document(
             text = to_markdown(path)
         except (UnsupportedFormatError, UnicodeDecodeError) as exc:
             raise HTTPException(415, str(exc)) from exc
-    components = _components(m, await golden.read() if golden else None)
-    job = jobs.create(name, uses_llm=isinstance(components.extractor, LLMExtractor))
+    components = _components(m, await golden.read() if golden else None, factory)
+    job = jobs.create(
+        name, uses_llm=isinstance(components.extractor, LLMExtractor), llm_label=components.llm_label
+    )
     threading.Thread(
         target=_run_job, args=(job, factory, tenant, text, components, m, user), daemon=True
     ).start()

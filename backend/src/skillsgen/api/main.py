@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from skillsgen import __version__
-from skillsgen.api.routers import changesets, documents, mcp_profiles, skills, taxonomy
+from skillsgen.api.routers import changesets, documents, mcp_profiles, settings, skills, taxonomy
 from skillsgen.core.config import get_settings
 from skillsgen.mcp.auth import McpAuthMiddleware, ProfileResolver
 from skillsgen.mcp.backend import PostgresBackend
@@ -65,6 +65,7 @@ app.include_router(changesets.router)
 app.include_router(skills.router)
 app.include_router(taxonomy.router)
 app.include_router(mcp_profiles.router)
+app.include_router(settings.router)
 app.mount("/mcp", McpAuthMiddleware(mcp_runtime, mcp_runtime.get_resolver, _metadata_url()))
 
 

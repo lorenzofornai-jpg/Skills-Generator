@@ -410,6 +410,20 @@ class McpProfile(TenantScoped, Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class LlmSettings(TenantScoped, Base):
+    """Which language model the tenant uses for extraction and reconciliation (one row per tenant)."""
+
+    __tablename__ = "llm_settings"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_llm_settings_tenant"),)
+
+    provider: Mapped[str] = mapped_column(String(16), default="claude")  # claude | ollama
+    anthropic_api_key_enc: Mapped[str | None] = mapped_column(Text)  # encrypted, never returned by the API
+    anthropic_key_hint: Mapped[str | None] = mapped_column(String(8))  # last characters, shown in the UI
+    ollama_url: Mapped[str | None] = mapped_column(String(255))
+    ollama_model: Mapped[str | None] = mapped_column(String(128))
+    updated_by: Mapped[str] = mapped_column(String(128), default="")
+
+
 class McpCredential(Base):
     """Credential lookup for the MCP endpoint (API key hash or OAuth client id → profile and tenant).
 

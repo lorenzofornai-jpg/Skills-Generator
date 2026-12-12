@@ -13,6 +13,9 @@
 
 ## Stato attuale e limiti noti
 
+- **Modello linguistico configurabile** (ADR 0005): Claude via API oppure un modello open-source con Ollama
+  on-premise, scelto per tenant nella pagina Impostazioni. Dove questo documento dice "Claude" vale anche per
+  il modello Ollama scelto, con qualità e velocità che dipendono dal modello e dall'hardware.
 - **Riconciliazione per elemento (M2)**: matching lessicale, strutturale (stessi fatti nelle regole) e numerico;
   giudice euristico deterministico, oppure Claude per la fascia ambigua quando è configurata la chiave API.
   Gli elementi espressi in modo molto diverso vengono riconosciuti solo con Claude e un provider di embeddings.

@@ -154,3 +154,13 @@ label.check input { width: auto; }
 .job-banner .spinner { margin-top: 2px; }
 .progress.indeterminate div { width: 30% !important; animation: slide 1.2s ease-in-out infinite; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+/* settings */
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+label.choice { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; cursor: pointer; margin: 0; }
+label.choice input { width: auto; margin: 0 0 4px; align-self: flex-start; }
+label.choice.selected { border-color: var(--accent); background: var(--accent-soft); }
+.pill-status { font-size: 12px; padding: 3px 10px; border-radius: 999px; }
+.pill-status.ok { background: var(--accent-soft); color: var(--accent); }
+.pill-status.ko { background: var(--warn-soft); color: var(--warn); }
+@media (max-width: 760px) { .choices { grid-template-columns: 1fr; } }

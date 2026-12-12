@@ -32,6 +32,19 @@ services:
     ports: ["8080:8080"]
     volumes: ["./keycloak:/opt/keycloak/data/import:ro"]
 
+  # Modello linguistico on-premise (scelto in Impostazioni). Avvio: --profile ollama up -d ollama,
+  # poi: docker compose -f deploy/docker-compose.yml exec ollama ollama pull <modello>
+  ollama:
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]
+    volumes: [ollamadata:/root/.ollama]
+    profiles: [ollama]
+    # Con una GPU NVIDIA (NVIDIA Container Toolkit installato) togli il commento:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
   api:
     build: {context: .., dockerfile: backend/Dockerfile}
     command: >-
@@ -41,6 +54,7 @@ services:
       SKILLSGEN_DATABASE_URL: postgresql+psycopg://skillsgen:skillsgen@postgres:5432/skillsgen
       SKILLSGEN_S3_ENDPOINT: http://minio:9000
       SKILLSGEN_OIDC_ISSUER: http://keycloak:8080/realms/skillsgen
+      SKILLSGEN_OLLAMA_URL: http://ollama:11434
     ports: ["8000:8000"]
     depends_on:
       postgres: {condition: service_healthy}
@@ -62,3 +76,4 @@ services:
 volumes:
   pgdata:
   miniodata:
+  ollamadata:

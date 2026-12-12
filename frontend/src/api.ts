@@ -140,6 +140,7 @@ export interface Job {
   message: string;
   phase: "" | "extracting" | "composing" | "reconciling" | "saving";
   uses_llm: boolean;
+  llm_label: string;
   changeset_id: string | null;
   created_at: string;
 }
@@ -261,7 +262,33 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   return (type.includes("application/json") ? res.json() : res.text()) as Promise<T>;
 }
 
+export type LlmProvider = "claude" | "ollama";
+
+export interface LlmSettings {
+  provider: LlmProvider;
+  ready: boolean;
+  anthropic_key_set: boolean;
+  anthropic_key_source: "app" | "env" | "none";
+  anthropic_key_hint: string;
+  ollama_url: string;
+  ollama_model: string;
+}
+
+/** anthropic_api_key: undefined = keep the stored key, "" = remove it, other = new key */
+export interface LlmSettingsInput {
+  provider: LlmProvider;
+  anthropic_api_key?: string;
+  ollama_url?: string;
+  ollama_model?: string;
+}
+
 export const api = {
+  llmSettings: () => request<LlmSettings>("GET", "/api/settings/llm"),
+  saveLlmSettings: (body: LlmSettingsInput) => request<LlmSettings>("PUT", "/api/settings/llm", body),
+  testLlmSettings: (body: LlmSettingsInput) =>
+    request<{ ok: boolean; message: string }>("POST", "/api/settings/llm/test", body),
+  ollamaModels: (url: string) =>
+    request<string[]>("GET", `/api/settings/llm/ollama-models?url=${encodeURIComponent(url)}`),
   methodology: () => request<Methodology>("GET", "/api/methodology"),
   documents: () => request<DocumentOut[]>("GET", "/api/documents"),
   upload: (file: File, golden?: File | null) => {

@@ -4,6 +4,7 @@ import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { api, currentUser, setCurrentUser } from "./api";
 import { McpProfileDetailPage, McpProfilesPage } from "./features/mcp/McpProfilesPage";
 import { ReviewDetailPage, ReviewListPage } from "./features/review/ReviewPages";
+import { SettingsPage } from "./features/settings/SettingsPage";
 import { SkillEditorPage } from "./features/skills/SkillEditorPage";
 import { SkillsListPage } from "./features/skills/SkillsListPage";
 import { TaxonomyPage } from "./features/taxonomy/TaxonomyPage";
@@ -47,6 +48,7 @@ export function App() {
         <NavLink to="/skills">Skills</NavLink>
         <NavLink to="/mcp-profiles">Profili MCP</NavLink>
         <NavLink to="/improvement">Miglioramento</NavLink>
+        <NavLink to="/settings">Impostazioni</NavLink>
         <div className="spacer" />
         <label htmlFor="user">Utente (firma delle modifiche)</label>
         <input
@@ -73,6 +75,7 @@ export function App() {
             path="/improvement"
             element={<Placeholder title="Auto-miglioramento" text="Proposte, eval e approvazioni della metodologia: milestone M4." />}
           />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Empty>Pagina non trovata.</Empty>} />
         </Routes>
       </main>

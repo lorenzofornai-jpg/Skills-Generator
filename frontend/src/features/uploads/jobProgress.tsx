@@ -7,7 +7,8 @@ export const isActive = (j: Job) => j.status === "queued" || j.status === "runni
 /** Human-readable description of what a running job is doing right now. */
 export function phaseLabel(job: Job): string {
   if (job.status === "queued") return "In coda";
-  const who = job.uses_llm ? "Claude" : "L'estrazione di riferimento";
+  const model = job.llm_label || "Il modello";
+  const who = job.uses_llm ? model : "L'estrazione di riferimento";
   switch (job.phase) {
     case "extracting":
       return job.total > 0
@@ -15,7 +16,7 @@ export function phaseLabel(job: Job): string {
         : `${who} sta leggendo il documento`;
     case "composing":
       return job.uses_llm
-        ? "Claude sta componendo le skills e scrivendo nomi e descrizioni"
+        ? `${model} sta componendo le skills e scrivendo nomi e descrizioni`
         : "Composizione delle skills";
     case "reconciling":
       return "Confronto con tassonomia e skills esistenti";
@@ -65,7 +66,11 @@ function ActiveJob({ job }: { job: Job }) {
         </div>
         <div className="small muted">
           Tempo trascorso {elapsed}
-          {job.uses_llm && " · ogni brano è una chiamata a Claude: un documento lungo richiede qualche minuto"}
+          {job.uses_llm &&
+            ` · ogni brano è una chiamata a ${job.llm_label || "un modello linguistico"}: ` +
+              (job.llm_label.startsWith("Ollama")
+                ? "senza GPU un documento lungo può richiedere più di mezz'ora"
+                : "un documento lungo richiede qualche minuto")}
           {" · puoi cambiare pagina, l'elaborazione continua"}
         </div>
       </div>

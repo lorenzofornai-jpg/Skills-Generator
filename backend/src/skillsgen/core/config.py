@@ -22,8 +22,17 @@ class Settings(BaseSettings):
 
     oidc_issuer: str = "http://localhost:8080/realms/skillsgen"
 
-    llm_provider: Literal["anthropic", "openai", "local"] = "anthropic"
+    # Default LLM configuration. The provider chosen in the app (Impostazioni page, table llm_settings)
+    # takes precedence; the API key here is the fallback when no key was entered in the app.
     anthropic_api_key: str = ""
+    ollama_url: str = "http://localhost:11434"
+    ollama_num_ctx: int = 16384  # context window requested from Ollama
+    ollama_timeout_s: float = 900.0  # a long section on CPU can take minutes
+
+    # Encrypts secrets stored in the database (API keys). Set it in production; when empty a random key
+    # is generated once in data_dir/secret.key.
+    secret_key: str = ""
+    data_dir: Path = Path.home() / ".skillsgen"
 
     # none | hashing (offline, no meaning) | voyage | openai | local (sentence-transformers)
     embedding_provider: Literal["none", "hashing", "voyage", "openai", "local"] = "none"

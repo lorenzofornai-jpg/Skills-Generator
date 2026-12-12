@@ -24,7 +24,8 @@ class Job(BaseModel):
     total: int = 0
     message: str = ""
     phase: JobPhase = ""
-    uses_llm: bool = False  # extraction calls Claude (vs a golden YAML)
+    uses_llm: bool = False  # extraction calls a language model (vs a golden YAML)
+    llm_label: str = ""  # "Claude" or "Ollama (model)", shown while the job runs
     changeset_id: uuid.UUID | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -34,8 +35,8 @@ class JobRegistry:
         self._jobs: dict[uuid.UUID, Job] = {}
         self._lock = threading.Lock()
 
-    def create(self, filename: str, uses_llm: bool = False) -> Job:
-        job = Job(filename=filename, uses_llm=uses_llm)
+    def create(self, filename: str, uses_llm: bool = False, llm_label: str = "") -> Job:
+        job = Job(filename=filename, uses_llm=uses_llm, llm_label=llm_label)
         with self._lock:
             self._jobs[job.id] = job
         return job

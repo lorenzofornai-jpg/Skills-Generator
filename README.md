@@ -49,6 +49,23 @@ alembic upgrade head
 uvicorn skillsgen.api.main:app --reload
 ```
 
+### Modello linguistico: Claude o Ollama on-premise
+
+Nella pagina **Impostazioni** si sceglie chi legge i documenti e compone le skills:
+
+- **Claude (Anthropic)**: si inserisce la chiave API, salvata cifrata nel database e mai più mostrata.
+  In alternativa vale `SKILLSGEN_ANTHROPIC_API_KEY` nel file `.env`.
+- **Ollama on-premise**: un modello open-source sul proprio server, senza chiamate esterne. Si indicano
+  l'indirizzo del server e il modello tra quelli installati; "Verifica connessione" controlla entrambi.
+
+```bash
+docker compose -f deploy/docker-compose.yml --profile ollama up -d ollama
+docker compose -f deploy/docker-compose.yml exec ollama ollama pull qwen2.5:7b
+```
+
+Senza GPU un modello da 7–8 miliardi di parametri impiega minuti per ogni brano: va bene per valutarne la
+qualità, non per l'uso quotidiano. La scelta vale per tutto il tenant dal caricamento successivo.
+
 ### Caricare un documento (CLI)
 
 ```bash

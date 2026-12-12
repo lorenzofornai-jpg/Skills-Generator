@@ -19,8 +19,15 @@ DEFAULT_TENANT = uuid.UUID("00000000-0000-0000-0000-000000000001")
 def _components(args: argparse.Namespace, m: Methodology) -> "Components":
     from skillsgen.workers.components import NoExtractorError, build_components
 
+    llm = None
+    if not getattr(args, "dry_run", False):  # dry runs work without a database: environment settings only
+        from skillsgen.core.db import tenant_session
+        from skillsgen.llmconfig import load_llm_config
+
+        with tenant_session(DEFAULT_TENANT) as session:
+            llm = load_llm_config(session)
     try:
-        return build_components(m, Path(args.golden) if args.golden else None)
+        return build_components(m, Path(args.golden) if args.golden else None, llm)
     except NoExtractorError as exc:
         sys.exit(str(exc))
 
