@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     ollama_url: str = "http://localhost:11434"
     ollama_num_ctx: int = 16384  # context window requested from Ollama
     ollama_timeout_s: float = 900.0  # a long section on CPU can take minutes
+    # Documents processed at the same time; the others wait in queue. Keep 1 with a local model.
+    max_parallel_jobs: int = 1
 
     # Encrypts secrets stored in the database (API keys). Set it in production; when empty a random key
     # is generated once in data_dir/secret.key.

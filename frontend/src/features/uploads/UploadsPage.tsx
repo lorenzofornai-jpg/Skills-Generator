@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, type Job } from "../../api";
@@ -62,14 +62,26 @@ export function UploadsPage() {
   const [over, setOver] = useState(false);
   const docs = useQuery({ queryKey: ["documents"], queryFn: api.documents });
   const jobs = useJobs();
+  // A double tap must not send the file twice: the ref blocks a second call before React re-renders.
+  const sending = useRef(false);
+  const [inputKey, setInputKey] = useState(0);
   const upload = useMutation({
     mutationFn: () => api.upload(file!, golden),
     onSuccess: () => {
       setFile(null);
       setGolden(null);
+      setInputKey((k) => k + 1); // clears the file pickers
       qc.invalidateQueries({ queryKey: ["jobs"] });
     },
+    onSettled: () => {
+      sending.current = false;
+    },
   });
+  const send = () => {
+    if (sending.current || !file) return;
+    sending.current = true;
+    upload.mutate();
+  };
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -97,15 +109,15 @@ export function UploadsPage() {
           <p>
             <b>Trascina qui un documento</b> (SOP, policy, manuale: .md, .txt, .pdf, .docx, .pptx)
           </p>
-          <input type="file" style={{ maxWidth: 360 }} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <input key={inputKey} type="file" style={{ maxWidth: 360 }} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           {file && <p className="small">Selezionato: {file.name}</p>}
         </div>
         <details style={{ marginTop: 12 }}>
           <summary className="small muted">Opzioni avanzate: estrazione di riferimento (golden YAML) al posto dell'LLM</summary>
-          <input type="file" accept=".yaml,.yml" onChange={(e) => setGolden(e.target.files?.[0] ?? null)} />
+          <input key={inputKey} type="file" accept=".yaml,.yml" onChange={(e) => setGolden(e.target.files?.[0] ?? null)} />
         </details>
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="primary" disabled={!file || upload.isPending} onClick={() => upload.mutate()}>
+          <button className="primary" disabled={!file || upload.isPending} onClick={send}>
             {upload.isPending ? "Invio del file…" : "Carica ed estrai"}
           </button>
           <ErrorBox error={upload.error} />

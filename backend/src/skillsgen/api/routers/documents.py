@@ -1,7 +1,7 @@
 """Upload documents (background ingestion with progress) and list documents with their versions."""
 
+import hashlib
 import tempfile
-import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -19,7 +19,7 @@ from skillsgen.api.deps import (
     TenantDep,
     UserDep,
 )
-from skillsgen.api.jobs import Job, jobs
+from skillsgen.api.jobs import Job, JobAlreadyActiveError, jobs
 from skillsgen.domain.models import Chunk, Document, DocumentVersion
 from skillsgen.extraction import LLMExtractor
 from skillsgen.ingestion import to_markdown
@@ -146,12 +146,16 @@ async def upload_document(
         except (UnsupportedFormatError, UnicodeDecodeError) as exc:
             raise HTTPException(415, str(exc)) from exc
     components = _components(m, await golden.read() if golden else None, factory)
-    job = jobs.create(
-        name, uses_llm=isinstance(components.extractor, LLMExtractor), llm_label=components.llm_label
-    )
-    threading.Thread(
-        target=_run_job, args=(job, factory, tenant, text, components, m, user), daemon=True
-    ).start()
+    try:
+        job = jobs.create(
+            name,
+            uses_llm=isinstance(components.extractor, LLMExtractor),
+            llm_label=components.llm_label,
+            content_hash=hashlib.sha256(text.encode()).hexdigest(),
+        )
+    except JobAlreadyActiveError as exc:
+        raise HTTPException(409, f"{exc.job.filename} è già in elaborazione: attendi che finisca.") from exc
+    jobs.submit(job.id, lambda: _run_job(job, factory, tenant, text, components, m, user))
     return job
 
 

@@ -6,7 +6,10 @@ export const isActive = (j: Job) => j.status === "queued" || j.status === "runni
 
 /** Human-readable description of what a running job is doing right now. */
 export function phaseLabel(job: Job): string {
-  if (job.status === "queued") return "In coda";
+  if (job.status === "queued")
+    return job.queue_position > 1
+      ? `In coda (${job.queue_position}°): parte quando finiscono le elaborazioni precedenti`
+      : "In coda: parte appena finisce l'elaborazione in corso";
   const model = job.llm_label || "Il modello";
   const who = job.uses_llm ? model : "L'estrazione di riferimento";
   switch (job.phase) {

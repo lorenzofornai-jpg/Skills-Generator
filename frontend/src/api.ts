@@ -141,6 +141,7 @@ export interface Job {
   phase: "" | "extracting" | "composing" | "reconciling" | "saving";
   uses_llm: boolean;
   llm_label: string;
+  queue_position: number;
   changeset_id: string | null;
   created_at: string;
 }
