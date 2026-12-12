@@ -118,13 +118,16 @@ def _element_numbers(el: ExtractedElement) -> set[str]:
 
 
 def chunk_language(text: str) -> str:
-    """'it', 'en' or '' (undetermined), from the share of stopwords."""
-    words = re.findall(r"[^\W\d_]+", _fold(text))
+    """'it', 'en' or '' (undetermined) from the share of stopwords. Words shorter than two letters are
+    ignored (table labels like "A = Accountable" or "I = Informed" are not Italian articles), and one
+    language must clearly prevail: when in doubt the chunk is undetermined and only numbers are checked."""
+    words = [w for w in re.findall(r"[^\W\d_]+", _fold(text)) if len(w) >= 2]
     if len(words) < 8:
         return ""
     shares = {lang: sum(w in stop for w in words) / len(words) for lang, stop in _STOPWORDS.items()}
-    lang, share = max(shares.items(), key=lambda item: item[1])
-    return lang if share >= 0.08 else ""
+    ranked = sorted(shares.items(), key=lambda item: item[1], reverse=True)
+    (lang, share), (_, runner_up) = ranked[0], ranked[1]
+    return lang if share >= 0.08 and share >= 2 * runner_up else ""
 
 
 def coverage_values(text: str, units: list[str]) -> list[tuple[str, str]]:
@@ -184,7 +187,8 @@ def check_extraction(
         kept: list[ExtractedElement] = []
         for el in ec.extraction.elements:
             reason = ""
-            missing_numbers = _element_numbers(el) - chunk_numbers
+            # 0 and 1 are often implicit (a boolean, "no quantity", "a supplier"): not checked
+            missing_numbers = _element_numbers(el) - chunk_numbers - {"0", "1"}
             if missing_numbers:
                 reason = "valori " + ", ".join(sorted(missing_numbers))
             elif same_language:

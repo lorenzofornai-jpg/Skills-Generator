@@ -178,3 +178,39 @@ def test_fragments_of_another_role_are_not_merged(methodology):
     extracted = extract_document(identity, chunk_markdown(text, methodology), ByActor())
     titles = {s.title for s in compose_skills(identity, extracted, methodology).skills}
     assert {"Approvare nota spese", "Approvare nota spese oltre soglia", "Rimborsare nota spese"} <= titles
+
+
+def test_english_raci_table_is_not_taken_for_italian():
+    """Single letters (A = Accountable, I = Informed) are not Italian articles: translated elements of an
+    English table must not be dropped as ungrounded."""
+    from skillsgen.extraction.quality import chunk_language
+
+    raci = (
+        "| Activity | Requester | Buyer | Plant Manager | AP Clerk | CFO |\n| --- | --- | --- | --- | --- | --- |\n"
+        "| Create PR | R | I | A | - | - |\n| Approve PR | I | I | R/A | - | C |\n"
+        "| Supplier selection / RFQ | C | R/A | I | - | C |\n| Issue PO | I | R | A | - | A |\n"
+        "Legend: R = Responsible, A = Accountable, C = Consulted, I = Informed. "
+        "The CFO is involved only for transactions above the thresholds in Section 5.2."
+    )
+    assert chunk_language(raci) in ("en", "")
+    chunk = Chunk("§3.1", "RACI", ["RACI"], raci, 0)
+    extraction = ChunkExtraction(
+        elements=[
+            el(
+                "roles",
+                "role",
+                "Approvare richiesta di acquisto",
+                "Il CFO è consultato sull'approvazione della richiesta solo sopra le soglie della Sezione 5.2.",
+            )
+        ]
+    )
+    from skillsgen.extraction.extractor import ExtractedChunk
+
+    kept, report = check_extraction([ExtractedChunk(chunk, extraction)], _methodology())
+    assert kept[0].extraction.elements and not report.dropped
+
+
+def _methodology():
+    from skillsgen.methodology import load_methodology
+
+    return load_methodology(Path(__file__).parents[2] / "methodology")
