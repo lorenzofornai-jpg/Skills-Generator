@@ -197,7 +197,7 @@ def test_english_raci_table_is_not_taken_for_italian():
     extraction = ChunkExtraction(
         elements=[
             el(
-                "roles",
+                "rules",
                 "role",
                 "Approvare richiesta di acquisto",
                 "Il CFO è consultato sull'approvazione della richiesta solo sopra le soglie della Sezione 5.2.",
