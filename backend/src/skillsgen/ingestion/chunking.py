@@ -41,6 +41,15 @@ class _Heading:
 
 def chunk_markdown(text: str, methodology: Methodology) -> list[Chunk]:
     skip_titles = [s.lower() for s in methodology.ingestion.get("skip_sections", [])]
+    metadata_labels = [s.lower() for s in methodology.ingestion.get("metadata_labels", [])]
+    metadata_min = int(methodology.ingestion.get("metadata_min_labels", 3))
+    metadata_max_chars = int(methodology.ingestion.get("metadata_max_chars", 1500))
+
+    def is_metadata(body: str) -> bool:
+        """Cover page, header or document-control table: labels like code, version, owner, classification."""
+        low = body.lower()
+        return len(body) <= metadata_max_chars and sum(lb in low for lb in metadata_labels) >= metadata_min
+
     max_chars = int(methodology.ingestion.get("max_chunk_chars", 6000))
 
     chunks: list[Chunk] = []
@@ -56,8 +65,10 @@ def chunk_markdown(text: str, methodology: Methodology) -> list[Chunk]:
         locator = current.locator if current else "§0"
         title = current.title if current else "Front matter"
         path = [h.title for h in stack] if current else []
-        skipped = current is None or any(
-            any(h.title.lower().startswith(s) for s in skip_titles) for h in stack
+        skipped = (
+            current is None
+            or any(any(h.title.lower().startswith(s) for s in skip_titles) for h in stack)
+            or (bool(metadata_labels) and is_metadata(f"{current.title}\n{body}"))
         )
         for i, part in enumerate(_split(body, max_chars)):
             loc = locator if i == 0 else f"{locator}#{i + 1}"

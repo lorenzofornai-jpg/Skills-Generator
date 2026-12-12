@@ -1,6 +1,6 @@
 # Default methodology (seed of the MethodologyVersion registry).
 # Everything that depends on "current best practice" lives here, not in code. See docs/adr/0003.
-version: "1.1.0"
+version: "1.2.0"
 language: it
 
 skill:
@@ -64,10 +64,38 @@ ingestion:
     GDL: guideline
     BCP: manual
     ARC: architecture
+  # A chunk is document metadata (cover page, header, control table), not content, when it contains at least
+  # metadata_min_labels of these labels and is shorter than metadata_max_chars. Matched case-insensitively.
+  metadata_labels:
+    - codice documento
+    - document code
+    - versione
+    - version
+    - data di emissione
+    - issue date
+    - data di revisione
+    - owner
+    - autore
+    - author
+    - classificazione
+    - classification
+    - approvato da
+    - approved by
+  metadata_min_labels: 3
+  metadata_max_chars: 1500
 
 extraction:
   max_tokens: 8000
   output_language: italiano
+  # Checks on every extracted element against its source chunk (any model):
+  grounding:
+    # share of the element's content words that must appear in the chunk, when the chunk is written in the
+    # output language (translated chunks are checked on numbers only). Below it: drop (default) or flag.
+    min_word_overlap: 0.5
+    action: drop
+  # Values in a chunk that must reappear in some element of that chunk; the missing ones are reported in
+  # the review ("valori non estratti"). A value is a number next to one of these units.
+  coverage_units: ["€", eur, euro, "%", giorni, giorno, giorni lavorativi, days, day, ore, hours, mesi, months, anni, years, km]
 
 composition:
   # rapidfuzz token_set_ratio (0-100) above which two activity names are the same activity
@@ -75,6 +103,12 @@ composition:
   # an activity with no procedure steps but with scope items is the document's general part, not a task:
   # its elements go to the process (composite) skill instead of a separate skill without a procedure
   fold_scope_only_activities: true
+  # Activities found in a single chunk with at most fragment_max_steps steps/decisions are fragments when
+  # the chunk holds at least fragment_min_count of them (a model that names every step as an activity):
+  # they join the activity of that chunk with the most steps.
+  consolidate_fragmented_activities: true
+  fragment_max_steps: 2
+  fragment_min_count: 3
   first_skill_version: "0.1.0"
 
 reconciliation:

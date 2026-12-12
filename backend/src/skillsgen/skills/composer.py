@@ -224,6 +224,13 @@ def compose_skills(
         else:
             groups.setdefault(canon[el.activity.strip().lower()], []).append((el, src))
 
+    if methodology.composition.get("consolidate_fragmented_activities", False):
+        groups = _consolidate_fragments(
+            groups,
+            int(methodology.composition.get("fragment_max_steps", 2)),
+            int(methodology.composition.get("fragment_min_count", 3)),
+        )
+
     if methodology.composition.get("fold_scope_only_activities", False):
         for activity in [a for a, items in groups.items() if _is_general_part(items)]:
             process_items += groups.pop(activity)
@@ -250,6 +257,43 @@ def compose_skills(
     if skills or process_items:
         skills.append(_composite(identity, skills, process_items, write_meta))
     return Composition(process_title=process, document_code=identity.code, skills=skills)
+
+
+def _steps(items: list[tuple[ExtractedElement, DraftSource]]) -> int:
+    return sum(1 for el, _ in items if el.kind in ("step", "decision"))
+
+
+def _steps_in(items: list[tuple[ExtractedElement, DraftSource]], locator: str) -> int:
+    return _steps([(el, src) for el, src in items if src.locator == locator])
+
+
+def _consolidate_fragments(
+    groups: dict[str, list[tuple[ExtractedElement, DraftSource]]], max_steps: int, min_count: int
+) -> dict[str, list[tuple[ExtractedElement, DraftSource]]]:
+    """A model may name every step of a numbered list as its own activity. When a chunk holds at least
+    `min_count` such fragments (activities found only in that chunk, with at most `max_steps` steps), they
+    join the activity of that chunk with the most steps (the first one on a tie). One or two small
+    activities next to a larger one are legitimate (e.g. "change a purchase order") and stay apart."""
+
+    def home(items: list[tuple[ExtractedElement, DraftSource]]) -> str | None:
+        locators = {src.locator for _, src in items}
+        return locators.pop() if len(locators) == 1 else None
+
+    by_chunk: dict[str, list[str]] = {}
+    for activity, items in groups.items():
+        for loc in dict.fromkeys(src.locator for _, src in items):
+            by_chunk.setdefault(loc, []).append(activity)
+    merged = {a: list(items) for a, items in groups.items()}
+    for loc, activities in by_chunk.items():
+        fragments = [a for a in activities if home(groups[a]) == loc and _steps(groups[a]) <= max_steps]
+        if len(activities) < 2 or len(fragments) < min_count:
+            continue
+
+        host = max(activities, key=lambda a: (_steps_in(groups[a], loc), -activities.index(a)))
+        for a in fragments:
+            if a != host and a in merged and host in merged:
+                merged[host] += merged.pop(a)
+    return merged
 
 
 def _is_general_part(items: list[tuple[ExtractedElement, DraftSource]]) -> bool:

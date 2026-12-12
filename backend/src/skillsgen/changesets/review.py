@@ -52,6 +52,7 @@ class ChangesetView(BaseModel):
     origin: str
     status: ChangesetStatus
     summary: str
+    notes: list[str] = []  # extraction quality notes for the reviewer
     created_by: str
     created_at: datetime
     document: str | None
@@ -105,6 +106,7 @@ def list_changesets(session: Session, status: ChangesetStatus | None = None) -> 
             origin=cs.origin.value,
             status=cs.status,
             summary=cs.summary,
+            notes=list(cs.notes or []),
             created_by=cs.created_by,
             created_at=cs.created_at,
             document=_document_label(session, cs),
@@ -182,6 +184,7 @@ def changeset_detail(session: Session, cs_id: UUID) -> ChangesetDetail | None:
         origin=cs.origin.value,
         status=cs.status,
         summary=cs.summary,
+        notes=list(cs.notes or []),
         created_by=cs.created_by,
         created_at=cs.created_at,
         document=_document_label(session, cs),

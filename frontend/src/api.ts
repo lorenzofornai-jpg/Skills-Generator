@@ -105,6 +105,8 @@ export interface ChangesetView {
   origin: string;
   status: string;
   summary: string;
+  /** extraction quality notes: elements dropped as not in the text, values not extracted */
+  notes: string[];
   created_by: string;
   created_at: string;
   document: string | null;

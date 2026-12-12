@@ -60,6 +60,7 @@ def save_changeset(
         document_version_id=document_version_id,
         created_by=created_by,
         summary=proposed.summary,
+        notes=proposed.notes,
     )
     session.add(cs)
     session.flush()

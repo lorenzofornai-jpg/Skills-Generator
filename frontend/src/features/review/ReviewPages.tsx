@@ -46,7 +46,14 @@ export function ReviewListPage() {
                   <td className="small">
                     {cs.origin === "upload" ? cs.document ?? "caricamento" : `modifica · ${cs.created_by}`}
                   </td>
-                  <td>{cs.summary}</td>
+                  <td>
+                    {cs.summary}
+                    {cs.notes.length > 0 && (
+                      <span className="small" style={{ color: "var(--warn)", marginLeft: 8 }}>
+                        ⚠ {cs.notes.length} {cs.notes.length === 1 ? "controllo" : "controlli"} da verificare
+                      </span>
+                    )}
+                  </td>
                   <td>
                     <Badge value={cs.status} />
                   </td>
@@ -288,6 +295,16 @@ export function ReviewDetailPage() {
       </div>
       {message && <div className="alert info">{message}</div>}
       <ErrorBox error={decide.error || apply.error || resolve.error} />
+      {cs.notes.length > 0 && (
+        <div className="alert warn">
+          <b>Controlli sull'estrazione</b> — confronta questi punti con il documento prima di approvare:
+          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+            {cs.notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {groups.map(([group, ops]) => {
         const isOpen = open[group] ?? groups.length <= 3;

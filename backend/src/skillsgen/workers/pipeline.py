@@ -27,6 +27,7 @@ from skillsgen.domain.models import (
 )
 from skillsgen.domain.models import Chunk as ChunkRow
 from skillsgen.extraction import Extractor, ProgressCallback, extract_document
+from skillsgen.extraction.quality import check_extraction
 from skillsgen.ingestion import (
     Chunk,
     ChunkChange,
@@ -97,6 +98,7 @@ def propose(
     known = [s.title for s in existing.skills]
     phase("extracting")
     extracted = extract_document(identity, chunks, extractor, on_progress, known_activities=known)
+    extracted, quality = check_extraction(extracted, methodology)
     phase("composing")
     composition = compose_skills(identity, extracted, methodology, meta_writer)
     taxonomy = bootstrap_taxonomy(composition)
@@ -113,6 +115,7 @@ def propose(
         ),
         version=version,
     )
+    changeset.notes = quality.notes()
     return composition, taxonomy, changeset
 
 

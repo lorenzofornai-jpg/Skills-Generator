@@ -354,6 +354,8 @@ class Changeset(TenantScoped, Base):
     document_version_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("document_version.id"))
     created_by: Mapped[str] = mapped_column(String(255), default="system")
     summary: Mapped[str] = mapped_column(Text, default="")
+    # extraction quality notes for the reviewer (elements dropped as ungrounded, values not extracted)
+    notes: Mapped[list[str]] = mapped_column(JSONB, default=list)
 
     operations: Mapped[list["Operation"]] = relationship(back_populates="changeset", order_by="Operation.seq")
 

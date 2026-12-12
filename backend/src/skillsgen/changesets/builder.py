@@ -74,6 +74,7 @@ class ProposedChangeset(BaseModel):
     origin: ChangesetOrigin = ChangesetOrigin.UPLOAD
     summary: str
     operations: list[ProposedOperation] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)  # extraction quality notes shown in the review
     # refs of this proposal resolved to objects that already exist (skill/node ref -> id)
     existing_refs: dict[str, UUID] = Field(default_factory=dict)
 

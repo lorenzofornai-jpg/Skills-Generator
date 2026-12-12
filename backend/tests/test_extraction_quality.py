@@ -1,0 +1,133 @@
+"""Safeguards against weak extractions (any model): header skipped, ungrounded elements dropped, values not
+extracted reported, fragmented activities consolidated. Built on the shapes a small local model produced on
+the sample SOP-HR-002."""
+
+from pathlib import Path
+
+from skillsgen.domain.schemas import ChunkExtraction, ExtractedElement
+from skillsgen.extraction import extract_document
+from skillsgen.extraction.quality import check_extraction, coverage_values
+from skillsgen.ingestion import Chunk, chunk_markdown, identify_document
+from skillsgen.skills.composer import compose_skills
+
+SOP = Path(__file__).parents[2] / "samples" / "documents" / "SOP-HR-002_rev1.0.md"
+PDF_HEADER = (
+    "## NEXORA MANUFACTURING S.p.A. | SOP-HR-002 | Rimborso spese di trasferta Rev. 1.0\n\n"
+    "| Campo | Dettaglio |\n| --- | --- |\n| Codice documento | SOP-HR-002 |\n| Versione | 1.0 |\n"
+    "| Data di emissione | 1 dicembre 2026 |\n| Owner | Direttore Amministrazione e Finanza |\n"
+    "| Classificazione | Uso interno |\n\n"
+)
+
+
+def el(section: str, kind: str, activity: str, text: str, **kw) -> ExtractedElement:
+    return ExtractedElement(section=section, kind=kind, activity=activity, text=text, **kw)
+
+
+# What qwen2.5:7b returned, simplified: examples copied from the prompt, every step its own activity,
+# the limits of §3 summarised without values.
+SMALL_MODEL = {
+    "§1": [
+        el("scope", "item", "Rimborsare spese", "Nessun ordine nessun pagamento", scope="process"),
+        el(
+            "scope",
+            "item",
+            "Rimborsare spese",
+            "Si applica a tutti i dipendenti di Nexora Manufacturing S.p.A.",
+            scope="process",
+        ),
+    ],
+    "§2": [
+        el(
+            "procedure",
+            "step",
+            "Compilare nota spese",
+            "Compilare la nota spese nel sistema Concur entro 15 giorni dal rientro, una voce per ogni spesa.",
+        ),
+        el(
+            "procedure",
+            "step",
+            "Allegare ricevuta o fattura",
+            "Allegare la fotografia leggibile della ricevuta.",
+        ),
+        el(
+            "procedure",
+            "step",
+            "Indicare codice commessa",
+            "Indicare il codice della commessa o del centro di costo.",
+        ),
+        el(
+            "procedure",
+            "step",
+            "Inviare nota spese in approvazione",
+            "Inviare la nota spese in approvazione.",
+        ),
+    ],
+    "§3": [
+        el(
+            "rules",
+            "rule",
+            "Controllare ricevute e limiti di spesa",
+            "Controllare ricevute e limiti di spesa",
+        )
+    ],
+    "§4": [el("procedure", "step", "Approvare nota spese", "Il responsabile diretto approva la nota spese.")],
+}
+
+
+class Replay:
+    def extract(self, chunk: Chunk, ctx: object) -> ChunkExtraction:
+        return ChunkExtraction(elements=SMALL_MODEL.get(chunk.locator, []))
+
+
+def test_document_header_is_not_extracted(methodology):
+    chunks = chunk_markdown(PDF_HEADER + SOP.read_text(encoding="utf-8"), methodology)
+    header = next(c for c in chunks if "Codice documento" in c.text)
+    assert header.skipped
+    assert not next(c for c in chunks if c.locator == "§3").skipped
+
+
+def test_weak_extraction_is_cleaned_and_reported(methodology):
+    text = SOP.read_text(encoding="utf-8")
+    identity = identify_document(text, methodology)
+    extracted, report = check_extraction(
+        extract_document(identity, chunk_markdown(text, methodology), Replay()), methodology
+    )
+    kept = [e.text for ec in extracted for e in ec.extraction.elements]
+    assert "Nessun ordine nessun pagamento" not in kept  # copied from the prompt, not in the text
+    assert any("Si applica a tutti i dipendenti" in t for t in kept)
+    assert any("Nessun ordine" in n for n in report.notes())
+
+    missing = report.missing_values["§3"]
+    for value in ("25 €", "40 €", "150 €", "200 €", "0,35 €", "60 giorni"):
+        assert value in missing
+    assert "§2" not in report.missing_values  # "15 giorni" was extracted
+
+    skills = compose_skills(identity, extracted, methodology)
+    titles = [s.title for s in skills.skills]
+    assert "Compilare nota spese" in titles
+    assert not {"Allegare ricevuta o fattura", "Indicare codice commessa"} & set(titles)  # merged into §2's
+    compile_skill = next(s for s in skills.skills if s.title == "Compilare nota spese")
+    assert len([e for e in compile_skill.elements if e.section.value == "procedure"]) == 4
+
+
+def test_numbers_match_across_formats_and_codes_are_ignored(methodology):
+    assert [
+        n for _, n in coverage_values("Oltre € 100k e fino a EUR 1.000,50; 3 ore", ["€", "eur", "ore"])
+    ] == [
+        "100000",
+        "1000.5",
+        "3",
+    ]
+    chunk = Chunk("§1", "Regole", ["Regole"], "Per due mesi; transazione ME54N; fornitori oltre € 50M.", 0)
+    extraction = ChunkExtraction(
+        elements=[
+            el("rules", "rule", "Monitorare KPI", "Per 2 mesi consecutivi serve un piano correttivo."),
+            el("procedure", "step", "Rilasciare richiesta", "Rilasciare la richiesta in SAP (ME54N)."),
+            el("rules", "rule", "Pagare fornitori", "Termine 60 giorni solo oltre € 50 milioni."),
+        ]
+    )
+    from skillsgen.extraction.extractor import ExtractedChunk
+
+    _, report = check_extraction([ExtractedChunk(chunk, extraction)], methodology)
+    flagged = [text for _, text, _ in report.flagged]
+    assert flagged == ["Termine 60 giorni solo oltre € 50 milioni."]  # 60 is not in the chunk

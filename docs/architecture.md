@@ -13,6 +13,10 @@
 
 ## Stato attuale e limiti noti
 
+- **Controlli sull'estrazione** (metodologia 1.2.0, per qualsiasi modello): i brani che sono solo dati del documento
+  (intestazioni, tabelle di controllo) non vengono estratti; un elemento con parole o numeri assenti dal brano
+  viene scartato o segnalato; i valori del brano (importi, percentuali, giorni) non ritrovati negli elementi
+  sono elencati in Revisione; le attività frammentate di uno stesso brano vengono accorpate.
 - **Modello linguistico configurabile** (ADR 0005): Claude via API oppure un modello open-source con Ollama
   on-premise, scelto per tenant nella pagina Impostazioni. Dove questo documento dice "Claude" vale anche per
   il modello Ollama scelto, con qualità e velocità che dipendono dal modello e dall'hardware.
