@@ -7,5 +7,5 @@ def test_health_and_methodology():
     with TestClient(app) as client:
         assert client.get("/health").json()["status"] == "ok"
         m = client.get("/api/methodology").json()
-        assert m["version"] == "1.4.1"
+        assert m["version"] == "1.5.0"
         assert "find_skills" in m["mcp"]["tools"]

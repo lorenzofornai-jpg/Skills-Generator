@@ -15,7 +15,13 @@
 
 - **Tassonomia a livelli** (ADR 0006, metodologia 1.4.0): livello 1 (domini) definito dall'utente; il modello
   colloca ogni processo nel dominio per cliente finale e ne raggruppa le attività in sottoprocessi con una
-  skill composita ciascuno. Le skills stanno nelle foglie.
+  skill composita ciascuno. Le skills stanno nelle foglie. Un nodo si sposta con tutto il suo ramo; i vecchi
+  codici restano come alias.
+- **Granularità delle attività** (metodologia 1.5.0): un'attività è ciò che un agente può eseguire da solo con
+  un risultato utile per qualcun altro. Avvisi e inoltri sono l'ultimo passo dell'attività che li produce;
+  un'escalation e la decisione che la segue sono un'attività sola; i trattamenti per categoria sono regole o
+  eccezioni. A valle dell'estrazione, una piccola attività che inizia con un verbo di passaggio di consegne
+  (`composition.handoff_verbs`) e ha gli stessi ruoli dell'attività precedente viene accorpata a quella.
 - **Controlli sull'estrazione** (metodologia 1.2.0, per qualsiasi modello): i brani che sono solo dati del documento
   (intestazioni, tabelle di controllo) non vengono estratti; un elemento con parole o numeri assenti dal brano
   viene scartato o segnalato; i valori del brano (importi, percentuali, giorni) non ritrovati negli elementi
@@ -29,7 +35,6 @@
 - **Skill di destinazione**: per nome dell'attività (stesso verbo) oppure per contenuto (la skill esistente
   che contiene già almeno metà degli elementi). L'estrazione riceve i titoli delle skills esistenti, così il
   modello riusa gli stessi nomi di attività.
-- **Tassonomia iniziale semplice**: un nodo processo per documento e un nodo per attività (M4 la rende emergente).
 - **Ordine delle fasi nella skill composita**: ordine di comparsa nel documento.
 - **Riformulazioni lontane**: riconosciute solo con giudice LLM + embeddings; senza, restano elementi distinti.
 

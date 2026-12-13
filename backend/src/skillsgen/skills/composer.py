@@ -231,6 +231,12 @@ def compose_skills(
             int(methodology.composition.get("fragment_min_count", 3)),
         )
 
+    handoff_verbs = [str(v).lower() for v in methodology.composition.get("handoff_verbs", [])]
+    if handoff_verbs:
+        groups = _fold_handoffs(
+            groups, handoff_verbs, int(methodology.composition.get("fragment_max_steps", 2))
+        )
+
     if methodology.composition.get("fold_scope_only_activities", False):
         for activity in [a for a, items in groups.items() if _is_general_part(items)]:
             process_items += groups.pop(activity)
@@ -300,6 +306,32 @@ def _consolidate_fragments(
             other_roles = _actors(groups[a]) - host_actors
             if a != host and a in merged and host in merged and not other_roles:
                 merged[host] += merged.pop(a)
+    return merged
+
+
+def _fold_handoffs(
+    groups: dict[str, list[tuple[ExtractedElement, DraftSource]]], verbs: list[str], max_steps: int
+) -> dict[str, list[tuple[ExtractedElement, DraftSource]]]:
+    """A notice that closes a role's work ("Avvisare il Quality Engineer", "Inoltrare la segnalazione") is
+    the last step of that role's activity, not an activity of its own: a small activity named with a
+    hand-off verb joins the activity right before it when the same roles perform both. A hand-off with no
+    such predecessor (the first one of a process, or one sent by a different role) stays."""
+    merged: dict[str, list[tuple[ExtractedElement, DraftSource]]] = {}
+    previous: str | None = None
+    for activity, items in groups.items():
+        first_word = activity.strip().split(" ", 1)[0].lower()
+        actors = _actors(items)
+        if (
+            previous is not None
+            and first_word in verbs
+            and _steps(items) <= max_steps
+            and actors
+            and actors <= _actors(merged[previous])
+        ):
+            merged[previous] += items
+            continue
+        merged[activity] = list(items)
+        previous = activity
     return merged
 
 

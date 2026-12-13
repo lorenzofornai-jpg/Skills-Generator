@@ -15,13 +15,24 @@ Regole:
   - passi consecutivi dello stesso ruolo → **stessa attività**, anche se sono più passi di un elenco
     numerato e producono risultati intermedi (ESEMPIO: "verificare la disponibilità" e "bloccare la sala"
     del facility manager sono una sola attività);
-  - il lavoro passa a un altro ruolo → **nuova attività**, anche dentro la stessa sezione;
+  - un avviso, un inoltro, una notifica o una comunicazione con cui un ruolo chiude il proprio lavoro è
+    **l'ultimo passo della sua attività**, non un'attività a sé (ESEMPIO: "avvisare il facility manager"
+    è l'ultimo passo di "Richiedere sala riunioni");
+  - **nuova attività** solo quando un altro ruolo **lavora** sul risultato con passi propri, anche dentro
+    la stessa sezione; chi si limita a ricevere un'informazione non ha un'attività;
+  - un'escalation e la decisione presa da chi la riceve sono **una sola attività**, intitolata alla
+    decisione (ESEMPIO: "il responsabile di sede è informato del guasto e decide se chiudere la sala" è
+    "Decidere la chiusura della sala");
+  - un trattamento particolare per una categoria (un tipo di cliente, di fornitore, di importo) è una
+    **regola** o un'**eccezione** dell'attività in cui si applica, non un'attività separata;
   - approvazioni successive dello stesso oggetto sono **una sola attività di approvazione**, anche se
     firmano ruoli diversi: l'approvatore aggiuntivo oltre una soglia è una **regola** di quell'attività
     (ESEMPIO: "oltre 20 persone approva anche il direttore di sede" è una regola di "Approvare richiesta
     di sala");
   - una soglia, una condizione o un limite è una **regola** dell'attività in cui si applica, mai
     un'attività a sé.
+  Prima di creare una nuova attività chiediti se un agente potrebbe eseguirla da sola, con un risultato
+  utile per qualcun altro: se è solo un passo di un'attività vicina, mettila lì.
   Usa **la stessa formulazione** per tutti gli elementi della stessa attività. Le attività già usate in
   questo documento sono:
   {{known_activities}}

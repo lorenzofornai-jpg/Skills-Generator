@@ -225,3 +225,43 @@ def test_numbers_written_in_words_are_recognized():
     assert {"24", "500", "3000"} <= _source_numbers(
         "twenty-four hours, five hundred euros, three thousand units"
     )
+
+
+def test_closing_handoff_joins_the_activity_of_the_same_role(methodology):
+    """'Avvisare il Quality Engineer' sent by the Customer Service closes its registration; a notice sent by a
+    different role, and a hand-off with no predecessor, stay as they are."""
+    text = SOP.read_text(encoding="utf-8")
+    identity = identify_document(text, methodology)
+    cs, qe = ["Customer Service"], ["Quality Engineer"]
+    by_chunk = {
+        "§2": [
+            el(
+                "procedure",
+                "step",
+                "Inoltrare la segnalazione",
+                "Chi riceve il reclamo lo inoltra.",
+                actors=["Chiunque"],
+            ),
+            el("procedure", "step", "Registrare il reclamo", "Il CS apre il caso in Salesforce.", actors=cs),
+            el("procedure", "step", "Registrare il reclamo", "Il CS attribuisce la classe.", actors=cs),
+            el(
+                "procedure",
+                "step",
+                "Avvisare il Quality Engineer",
+                "Il CS avvisa il QE per telefono.",
+                actors=cs,
+            ),
+            el("procedure", "step", "Avviare il contenimento", "Il QE blocca il lotto.", actors=qe),
+            el("procedure", "step", "Informare l'AD", "Il RQG informa l'AD entro 4 ore.", actors=["RQG"]),
+        ]
+    }
+
+    class Fixed:
+        def extract(self, chunk: Chunk, ctx: object) -> ChunkExtraction:
+            return ChunkExtraction(elements=by_chunk.get(chunk.locator, []))
+
+    extracted = extract_document(identity, chunk_markdown(text, methodology), Fixed())
+    skills = {s.title: s for s in compose_skills(identity, extracted, methodology).skills}
+    assert "Avvisare il Quality Engineer" not in skills
+    assert len(skills["Registrare il reclamo"].elements) == 3
+    assert {"Inoltrare la segnalazione", "Avviare il contenimento", "Informare l'AD"} <= set(skills)

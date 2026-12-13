@@ -1,6 +1,6 @@
 # Default methodology (seed of the MethodologyVersion registry).
 # Everything that depends on "current best practice" lives here, not in code. See docs/adr/0003.
-version: "1.4.1"
+version: "1.5.0"
 language: it
 
 skill:
@@ -107,6 +107,10 @@ composition:
   # the chunk holds at least fragment_min_count of them (a model that names every step as an activity):
   # they join the activity of that chunk with the most steps, unless they are performed by another role
   # (a hand-off is a real activity boundary).
+  # A small activity named with one of these verbs, performed by the same roles as the activity right
+  # before it, is the closing hand-off of that activity and joins it (e.g. "Avvisare il Quality Engineer").
+  handoff_verbs: [avvisare, informare, inoltrare, notificare, comunicare, segnalare, trasmettere,
+    notify, inform, forward, escalate, communicate, send]
   consolidate_fragmented_activities: true
   fragment_max_steps: 2
   fragment_min_count: 3
