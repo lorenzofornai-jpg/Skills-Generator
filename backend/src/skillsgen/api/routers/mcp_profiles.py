@@ -159,9 +159,9 @@ def post_rotate(profile_id: UUID, session: SessionDep, m: MethodologyDep) -> Cre
 
 
 @router.get("/mcp-profiles/{profile_id}/snippets")
-def get_snippets(profile_id: UUID, session: SessionDep) -> list[dict[str, Any]]:
+def get_snippets(profile_id: UUID, session: SessionDep, lang: str = "it") -> list[dict[str, Any]]:
     s = get_settings()
-    return snippets(_get(session, profile_id), s.mcp_public_url, s.oidc_issuer)
+    return snippets(_get(session, profile_id), s.mcp_public_url, s.oidc_issuer, lang)
 
 
 @router.get("/mcp-profiles/{profile_id}/usage", response_model=UsageOut)

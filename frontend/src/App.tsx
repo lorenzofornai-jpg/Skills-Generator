@@ -2,14 +2,21 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { api, currentUser, setCurrentUser } from "./api";
-import { McpProfileDetailPage, McpProfilesPage } from "./features/mcp/McpProfilesPage";
-import { ReviewDetailPage, ReviewListPage } from "./features/review/ReviewPages";
+import {
+  McpProfileDetailPage,
+  McpProfilesPage,
+} from "./features/mcp/McpProfilesPage";
+import {
+  ReviewDetailPage,
+  ReviewListPage,
+} from "./features/review/ReviewPages";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { SkillEditorPage } from "./features/skills/SkillEditorPage";
 import { SkillsListPage } from "./features/skills/SkillsListPage";
 import { TaxonomyPage } from "./features/taxonomy/TaxonomyPage";
 import { UploadsPage } from "./features/uploads/UploadsPage";
 import { Spinner, isActive, useJobs } from "./features/uploads/jobProgress";
+import { LangSwitch, t } from "./i18n";
 import { Empty, PageHead } from "./ui";
 
 function Placeholder({ title, text }: { title: string; text: string }) {
@@ -36,21 +43,25 @@ export function App() {
       <nav className="sidebar">
         <div className="brand">
           Skills Generator
-          <small>process skills per agenti AI</small>
+          <small>{t("process skills per agenti AI")}</small>
         </div>
-        <NavLink to="/uploads" title={running ? "Elaborazione in corso" : undefined}>
-          Caricamenti {running > 0 && <Spinner light />}
+        <NavLink
+          to="/uploads"
+          title={running ? t("Elaborazione in corso") : undefined}
+        >
+          {t("Caricamenti")} {running > 0 && <Spinner light />}
         </NavLink>
         <NavLink to="/review">
-          Revisione {toReview > 0 && <span className="pill">{toReview}</span>}
+          {t("Revisione")}{" "}
+          {toReview > 0 && <span className="pill">{toReview}</span>}
         </NavLink>
-        <NavLink to="/taxonomy">Tassonomia</NavLink>
+        <NavLink to="/taxonomy">{t("Tassonomia")}</NavLink>
         <NavLink to="/skills">Skills</NavLink>
-        <NavLink to="/mcp-profiles">Profili MCP</NavLink>
-        <NavLink to="/improvement">Miglioramento</NavLink>
-        <NavLink to="/settings">Impostazioni</NavLink>
+        <NavLink to="/mcp-profiles">{t("Profili MCP")}</NavLink>
+        <NavLink to="/improvement">{t("Miglioramento")}</NavLink>
+        <NavLink to="/settings">{t("Impostazioni")}</NavLink>
         <div className="spacer" />
-        <label htmlFor="user">Utente (firma delle modifiche)</label>
+        <label htmlFor="user">{t("Utente (firma delle modifiche)")}</label>
         <input
           id="user"
           value={user}
@@ -61,6 +72,9 @@ export function App() {
         />
       </nav>
       <main>
+        <div className="topbar">
+          <LangSwitch />
+        </div>
         <Routes>
           <Route path="/" element={<Navigate to="/skills" replace />} />
           <Route path="/uploads" element={<UploadsPage />} />
@@ -73,10 +87,17 @@ export function App() {
           <Route path="/mcp-profiles/:id" element={<McpProfileDetailPage />} />
           <Route
             path="/improvement"
-            element={<Placeholder title="Auto-miglioramento" text="Proposte, eval e approvazioni della metodologia: milestone M4." />}
+            element={
+              <Placeholder
+                title={t("Auto-miglioramento")}
+                text={t(
+                  "Proposte, eval e approvazioni della metodologia: milestone M4.",
+                )}
+              />
+            }
           />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Empty>Pagina non trovata.</Empty>} />
+          <Route path="*" element={<Empty>{t("Pagina non trovata.")}</Empty>} />
         </Routes>
       </main>
     </div>

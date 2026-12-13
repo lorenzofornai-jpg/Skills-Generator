@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, type Job } from "../../api";
+import { t, tr } from "../../i18n";
 import { Badge, Empty, ErrorBox, PageHead, formatDate } from "../../ui";
 import { ActiveJobsBanner, Spinner, phaseLabel, useJobs } from "./jobProgress";
 
@@ -20,7 +21,10 @@ function JobRow({ job }: { job: Job }) {
     queryKey: ["job", job.id],
     queryFn: () => api.job(job.id),
     initialData: job,
-    refetchInterval: (q) => (q.state.data && ["queued", "running"].includes(q.state.data.status) ? 1000 : false),
+    refetchInterval: (q) =>
+      q.state.data && ["queued", "running"].includes(q.state.data.status)
+        ? 1000
+        : false,
   });
   const current = data ?? job;
   useEffect(() => {
@@ -29,7 +33,9 @@ function JobRow({ job }: { job: Job }) {
       qc.invalidateQueries({ queryKey: ["changesets"] });
     }
   }, [current.status, active, qc]);
-  const pct = current.total ? Math.round((current.done / current.total) * 100) : 0;
+  const pct = current.total
+    ? Math.round((current.done / current.total) * 100)
+    : 0;
   return (
     <tr>
       <td>{current.filename}</td>
@@ -37,20 +43,38 @@ function JobRow({ job }: { job: Job }) {
         <span className="row" style={{ gap: 6 }}>
           {active && <Spinner />}
           <Badge
-            value={current.status === "done" ? "applied" : current.status === "failed" ? "rejected" : "pending"}
-            label={JOB_LABELS[current.status]}
+            value={
+              current.status === "done"
+                ? "applied"
+                : current.status === "failed"
+                  ? "rejected"
+                  : "pending"
+            }
+            label={t(JOB_LABELS[current.status])}
           />
         </span>
         {current.status === "running" && current.phase === "extracting" && (
-          <div className="progress" title={`${current.done}/${current.total} brani`}>
+          <div
+            className="progress"
+            title={t("{done}/{total} brani", {
+              done: current.done,
+              total: current.total,
+            })}
+          >
             <div style={{ width: `${pct}%` }} />
           </div>
         )}
       </td>
       <td className="small">
-        {current.status === "queued" || current.status === "running" ? `${phaseLabel(current)}…` : current.message}
+        {current.status === "queued" || current.status === "running"
+          ? `${phaseLabel(current)}…`
+          : tr(current.message)}
       </td>
-      <td>{current.changeset_id && <Link to={`/review/${current.changeset_id}`}>Rivedi →</Link>}</td>
+      <td>
+        {current.changeset_id && (
+          <Link to={`/review/${current.changeset_id}`}>{t("Rivedi →")}</Link>
+        )}
+      </td>
     </tr>
   );
 }
@@ -92,8 +116,10 @@ export function UploadsPage() {
   return (
     <>
       <PageHead
-        title="Caricamenti"
-        subtitle="Ogni documento caricato genera un changeset da rivedere: nulla viene pubblicato senza approvazione."
+        title={t("Caricamenti")}
+        subtitle={t(
+          "Ogni documento caricato genera un changeset da rivedere: nulla viene pubblicato senza approvazione.",
+        )}
       />
       <ActiveJobsBanner />
       <div className="panel">
@@ -107,18 +133,41 @@ export function UploadsPage() {
           onDrop={onDrop}
         >
           <p>
-            <b>Trascina qui un documento</b> (SOP, policy, manuale: .md, .txt, .pdf, .docx, .pptx)
+            <b>{t("Trascina qui un documento")}</b>{" "}
+            {t("(SOP, policy, manuale: .md, .txt, .pdf, .docx, .pptx)")}
           </p>
-          <input key={inputKey} type="file" style={{ maxWidth: 360 }} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          {file && <p className="small">Selezionato: {file.name}</p>}
+          <input
+            key={inputKey}
+            type="file"
+            style={{ maxWidth: 360 }}
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          />
+          {file && (
+            <p className="small">
+              {t("Selezionato:")} {file.name}
+            </p>
+          )}
         </div>
         <details style={{ marginTop: 12 }}>
-          <summary className="small muted">Opzioni avanzate: estrazione di riferimento (golden YAML) al posto dell'LLM</summary>
-          <input key={inputKey} type="file" accept=".yaml,.yml" onChange={(e) => setGolden(e.target.files?.[0] ?? null)} />
+          <summary className="small muted">
+            {t(
+              "Opzioni avanzate: estrazione di riferimento (golden YAML) al posto dell'LLM",
+            )}
+          </summary>
+          <input
+            key={inputKey}
+            type="file"
+            accept=".yaml,.yml"
+            onChange={(e) => setGolden(e.target.files?.[0] ?? null)}
+          />
         </details>
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="primary" disabled={!file || upload.isPending} onClick={send}>
-            {upload.isPending ? "Invio del file…" : "Carica ed estrai"}
+          <button
+            className="primary"
+            disabled={!file || upload.isPending}
+            onClick={send}
+          >
+            {upload.isPending ? t("Invio del file…") : t("Carica ed estrai")}
           </button>
           <ErrorBox error={upload.error} />
         </div>
@@ -126,15 +175,15 @@ export function UploadsPage() {
 
       <div className="panel">
         <div className="panel-head">
-          <h2>Elaborazioni recenti</h2>
+          <h2>{t("Elaborazioni recenti")}</h2>
         </div>
         {jobs.data?.length ? (
           <table>
             <thead>
               <tr>
                 <th>File</th>
-                <th>Stato</th>
-                <th>Esito</th>
+                <th>{t("Stato")}</th>
+                <th>{t("Esito")}</th>
                 <th />
               </tr>
             </thead>
@@ -145,24 +194,26 @@ export function UploadsPage() {
             </tbody>
           </table>
         ) : (
-          <Empty>Nessuna elaborazione in questa sessione del server.</Empty>
+          <Empty>
+            {t("Nessuna elaborazione in questa sessione del server.")}
+          </Empty>
         )}
       </div>
 
       <div className="panel">
         <div className="panel-head">
-          <h2>Documenti</h2>
+          <h2>{t("Documenti")}</h2>
         </div>
         <ErrorBox error={docs.error} />
         {docs.data?.length ? (
           <table>
             <thead>
               <tr>
-                <th>Codice</th>
-                <th>Titolo</th>
-                <th>Tipo</th>
-                <th>Autorevolezza</th>
-                <th>Versioni</th>
+                <th>{t("Codice")}</th>
+                <th>{t("Titolo")}</th>
+                <th>{t("Tipo")}</th>
+                <th>{t("Autorevolezza")}</th>
+                <th>{t("Versioni")}</th>
               </tr>
             </thead>
             <tbody>
@@ -177,7 +228,8 @@ export function UploadsPage() {
                   <td className="small">
                     {d.versions.map((v) => (
                       <div key={v.version + v.uploaded_at}>
-                        v{v.version} · {v.chunks} brani · {formatDate(v.uploaded_at)}
+                        v{v.version} · {t("{n} brani", { n: v.chunks })} ·{" "}
+                        {formatDate(v.uploaded_at)}
                       </div>
                     ))}
                   </td>
@@ -186,7 +238,7 @@ export function UploadsPage() {
             </tbody>
           </table>
         ) : (
-          !docs.isLoading && <Empty>Nessun documento caricato.</Empty>
+          !docs.isLoading && <Empty>{t("Nessun documento caricato.")}</Empty>
         )}
       </div>
     </>
