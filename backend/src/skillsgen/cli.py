@@ -73,6 +73,7 @@ def cmd_ingest(args: argparse.Namespace) -> None:
             m,
             comp.meta_writer,
             adjudicator=comp.adjudicator,
+            planner=comp.planner,
             embedder=configured_embedder(),
         )
         if result.changeset is None:

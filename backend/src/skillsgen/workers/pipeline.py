@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 
 from skillsgen.changesets import (
     ExistingElement,
-    ExistingNode,
     ExistingSkill,
     ProposedChangeset,
     SourceContext,
@@ -44,7 +43,15 @@ from skillsgen.reconciliation import Adjudicator
 from skillsgen.skills import Composition, DraftSource, compose_skills
 from skillsgen.skills.composer import MetaWriter
 from skillsgen.skills.repository import active_nodes, active_skills
-from skillsgen.taxonomy import TaxonomyProposal, bootstrap_taxonomy
+from skillsgen.taxonomy import (
+    Domain,
+    ExistingProcess,
+    ExistingSubprocess,
+    ExistingTaxonomy,
+    TaxonomyPlanner,
+    TaxonomyProposal,
+    propose_taxonomy,
+)
 
 
 @dataclass
@@ -68,7 +75,7 @@ class IngestResult:
 @dataclass
 class Existing:
     skills: list[ExistingSkill]
-    nodes: list[ExistingNode]
+    taxonomy: ExistingTaxonomy
     ranks: dict[str, int]
 
 
@@ -89,33 +96,35 @@ def propose(
     authority_rank: int = 50,
     embedder: Embedder | None = None,
     on_phase: PhaseCallback | None = None,
+    planner: TaxonomyPlanner | None = None,
 ) -> tuple[Composition, TaxonomyProposal, ProposedChangeset]:
     def phase(name: str) -> None:
         if on_phase:
             on_phase(name)
 
-    existing = existing or Existing([], [], {})
+    existing = existing or Existing([], ExistingTaxonomy(), {})
     known = [s.title for s in existing.skills]
     phase("extracting")
     extracted = extract_document(identity, chunks, extractor, on_progress, known_activities=known)
     extracted, quality = check_extraction(extracted, methodology)
     phase("composing")
     composition = compose_skills(identity, extracted, methodology, meta_writer)
-    taxonomy = bootstrap_taxonomy(composition)
+    composition, taxonomy = propose_taxonomy(
+        composition, methodology, existing.taxonomy, planner, meta_writer
+    )
     phase("reconciling")
     changeset = build_changeset(
         composition,
         taxonomy,
         methodology,
         existing_skills=existing.skills,
-        existing_nodes=existing.nodes,
         adjudicator=adjudicator,
         sources=SourceContext(
             identity.code, authority_rank, {**existing.ranks, identity.code: authority_rank}
         ),
         version=version,
     )
-    changeset.notes = quality.notes()
+    changeset.notes = taxonomy.notes + quality.notes()
     return composition, taxonomy, changeset
 
 
@@ -178,11 +187,37 @@ def load_existing(session: Session) -> Existing:
                 ],
             )
         )
-    nodes = [ExistingNode(id=n.id, name=n.name, parent_id=n.parent_id) for n in active_nodes(session)]
     ranks = {
         code: rank for code, rank in session.execute(select(Document.code, Document.authority_rank)).all()
     }
-    return Existing(skills, nodes, ranks)
+    return Existing(skills, load_taxonomy(session, skills), ranks)
+
+
+def load_taxonomy(session: Session, skills: list[ExistingSkill]) -> ExistingTaxonomy:
+    nodes = active_nodes(session)
+    titles: dict[UUID, list[str]] = {}
+    for s in skills:
+        if s.primary_node_id is not None:
+            titles.setdefault(s.primary_node_id, []).append(s.title)
+    domains = [
+        Domain(id=n.id, code=n.code, name=n.name, description=n.description)
+        for n in nodes
+        if n.kind == "domain"
+    ]
+    domain_ids = {d.id for d in domains}
+    processes = []
+    for n in nodes:
+        if n.kind != "process" or (n.parent_id is not None and n.parent_id not in domain_ids):
+            continue
+        subs = [
+            ExistingSubprocess(id=c.id, code=c.code, name=c.name, skill_titles=titles.get(c.id, []))
+            for c in nodes
+            if c.parent_id == n.id and c.kind == "subprocess"
+        ]
+        processes.append(
+            ExistingProcess(id=n.id, code=n.code, name=n.name, domain_id=n.parent_id, subprocesses=subs)
+        )
+    return ExistingTaxonomy(domains=domains, processes=processes)
 
 
 def _version_context(
@@ -246,6 +281,7 @@ def ingest(
     adjudicator: Adjudicator | None = None,
     embedder: Embedder | None = None,
     on_phase: PhaseCallback | None = None,
+    planner: TaxonomyPlanner | None = None,
 ) -> IngestResult:
     """Register the document version and store a changeset for review. Nothing is published here."""
     identity = identify_document(text, methodology, filename=filename)
@@ -274,6 +310,7 @@ def ingest(
         registered.document.authority_rank,
         embedder,
         on_phase,
+        planner,
     )
     if on_phase:
         on_phase("saving")

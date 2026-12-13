@@ -1,8 +1,33 @@
-"""Emergent taxonomy: bootstrap, top-down placement, parking area, health checks, restructuring.
+"""Taxonomy: level 1 domains defined by the user; processes and sub-processes proposed by the app."""
 
-M1 ships only `bootstrap_taxonomy`; the full algorithm arrives in M4.
-"""
+from skillsgen.taxonomy.planner import (
+    Domain,
+    DomainChoice,
+    ExistingSubprocess,
+    HeuristicPlanner,
+    LLMPlanner,
+    SubprocessPlan,
+    TaxonomyPlanner,
+)
+from skillsgen.taxonomy.proposal import (
+    ExistingProcess,
+    ExistingTaxonomy,
+    NodeDraft,
+    TaxonomyProposal,
+    propose_taxonomy,
+)
 
-from skillsgen.taxonomy.bootstrap import NodeDraft, TaxonomyProposal, bootstrap_taxonomy
-
-__all__ = ["NodeDraft", "TaxonomyProposal", "bootstrap_taxonomy"]
+__all__ = [
+    "Domain",
+    "DomainChoice",
+    "ExistingProcess",
+    "ExistingSubprocess",
+    "ExistingTaxonomy",
+    "HeuristicPlanner",
+    "LLMPlanner",
+    "NodeDraft",
+    "SubprocessPlan",
+    "TaxonomyPlanner",
+    "TaxonomyProposal",
+    "propose_taxonomy",
+]

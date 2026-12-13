@@ -66,6 +66,13 @@ docker compose -f deploy/docker-compose.yml exec ollama ollama pull qwen2.5:7b
 Senza GPU un modello da 7–8 miliardi di parametri impiega minuti per ogni brano: va bene per valutarne la
 qualità, non per l'uso quotidiano. La scelta vale per tutto il tenant dal caricamento successivo.
 
+### Tassonomia
+
+Il primo livello lo definisce l'utente nella pagina **Tassonomia** (proposta standard: Processi core,
+di supporto, di governo, distinti per cliente finale). Ogni documento caricato diventa un processo sotto il
+dominio più adatto; se ha molte attività, l'app propone dei sottoprocessi, ciascuno con una skill composita.
+Tutto passa dalla Revisione.
+
 ### Caricare un documento (CLI)
 
 ```bash

@@ -275,27 +275,36 @@ class PostgresSkillStore:
                 return None
             doc = load_skill_document(s, skill)
             node = s.scalar(select(TaxonomyNode).where(TaxonomyNode.code == doc.primary_node.code))
-            parent = s.get(TaxonomyNode, node.parent_id) if node and node.parent_id else None
+            # the process: the node itself or its nearest ancestor of kind "process"
+            process = node
+            while process is not None and process.kind != "process" and process.parent_id is not None:
+                parent_node = s.get(TaxonomyNode, process.parent_id)
+                if parent_node is None or parent_node.kind == "domain":
+                    break
+                process = parent_node
+            subprocess = node if node is not None and node.kind == "subprocess" else None
+            # phases: the composite skill (sub-process or process) that invokes this skill
+            orchestrator = s.scalars(
+                select(SkillElement.skill_id)
+                .join(Skill, Skill.id == SkillElement.skill_id)
+                .where(
+                    SkillElement.status == ElementStatus.ACTIVE,
+                    SkillElement.structured["invoke_skill"].astext == code,
+                    Skill.status != SkillStatus.DEPRECATED,
+                )
+            ).first()
             phases: list[str] = []
-            if parent is not None:
-                composite = s.scalars(
-                    select(Skill)
-                    .join(SkillNodeLink, SkillNodeLink.skill_id == Skill.id)
-                    .where(SkillNodeLink.node_id == parent.id)
-                ).first()
-                if composite is not None:
-                    steps = s.scalars(
-                        select(SkillElement)
-                        .where(
-                            SkillElement.skill_id == composite.id, SkillElement.status == ElementStatus.ACTIVE
-                        )
-                        .order_by(SkillElement.position)
-                    )
-                    phases = [
-                        str((e.structured or {})["invoke_skill"])
-                        for e in steps
-                        if (e.structured or {}).get("invoke_skill")
-                    ]
+            if orchestrator is not None:
+                steps = s.scalars(
+                    select(SkillElement)
+                    .where(SkillElement.skill_id == orchestrator, SkillElement.status == ElementStatus.ACTIVE)
+                    .order_by(SkillElement.position)
+                )
+                phases = [
+                    str((e.structured or {})["invoke_skill"])
+                    for e in steps
+                    if (e.structured or {}).get("invoke_skill")
+                ]
             pos = phases.index(code) if code in phases else None
             element_ids = [
                 e.id for e in s.scalars(select(SkillElement).where(SkillElement.skill_id == skill.id))
@@ -313,7 +322,8 @@ class PostgresSkillStore:
             return {
                 "skill": code,
                 "node": doc.primary_node.model_dump(),
-                "process": node_ref(parent).model_dump() if parent else None,
+                "process": node_ref(process).model_dump() if process else None,
+                "subprocess": node_ref(subprocess).model_dump() if subprocess else None,
                 "previous_phase": phases[pos - 1] if pos else None,
                 "next_phase": phases[pos + 1] if pos is not None and pos + 1 < len(phases) else None,
                 "roles": names("role"),

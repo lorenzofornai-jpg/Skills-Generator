@@ -13,6 +13,9 @@
 
 ## Stato attuale e limiti noti
 
+- **Tassonomia a livelli** (ADR 0006, metodologia 1.4.0): livello 1 (domini) definito dall'utente; il modello
+  colloca ogni processo nel dominio per cliente finale e ne raggruppa le attività in sottoprocessi con una
+  skill composita ciascuno. Le skills stanno nelle foglie.
 - **Controlli sull'estrazione** (metodologia 1.2.0, per qualsiasi modello): i brani che sono solo dati del documento
   (intestazioni, tabelle di controllo) non vengono estratti; un elemento con parole o numeri assenti dal brano
   viene scartato o segnalato; i valori del brano (importi, percentuali, giorni) non ritrovati negli elementi

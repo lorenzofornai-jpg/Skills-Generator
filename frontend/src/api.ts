@@ -76,9 +76,18 @@ export interface SkillListItem {
   score: number | null;
 }
 
+export interface DomainInput {
+  code: string;
+  name: string;
+  description: string;
+}
+
+export type NodeKind = "domain" | "process" | "subprocess";
+
 export interface TaxonomyNode {
   code: string;
   name: string;
+  kind: NodeKind;
   description: string;
   parent_code: string | null;
   depth: number;
@@ -355,4 +364,8 @@ export const api = {
   snippets: (id: string) => request<Snippet[]>("GET", `/api/mcp-profiles/${id}/snippets`),
   usage: (id: string) => request<Usage>("GET", `/api/mcp-profiles/${id}/usage`),
   renameNode: (code: string, name: string) => request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, { name }),
+  patchNode: (code: string, body: { name?: string; description?: string }) =>
+    request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, body),
+  defaultDomains: () => request<DomainInput[]>("GET", "/api/taxonomy/domains/defaults"),
+  createDomain: (body: DomainInput) => request<TaxonomyNode>("POST", "/api/taxonomy/domains", body),
 };

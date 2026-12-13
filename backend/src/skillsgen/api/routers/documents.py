@@ -108,6 +108,7 @@ def _run_job(
                 components.meta_writer,
                 created_by=user,
                 adjudicator=components.adjudicator,
+                planner=components.planner,
                 embedder=configured_embedder(),
                 on_progress=lambda done, total: jobs.update(job.id, done=done, total=total),
                 on_phase=lambda phase: jobs.update(job.id, phase=phase),

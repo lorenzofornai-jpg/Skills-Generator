@@ -2,7 +2,6 @@ from uuid import uuid4
 
 from skillsgen.changesets import (
     ExistingElement,
-    ExistingNode,
     ExistingSkill,
     OpType,
     build_changeset,
@@ -12,7 +11,7 @@ from skillsgen.domain.schemas import ChunkExtraction, ExtractedElement
 from skillsgen.extraction import GoldenExtractor, LLMExtractor, extract_document
 from skillsgen.ingestion import chunk_markdown, identify_document
 from skillsgen.skills import activity_similarity, compose_skills, mapping_meta_writer
-from skillsgen.taxonomy import bootstrap_taxonomy
+from skillsgen.taxonomy import ExistingProcess, ExistingTaxonomy, propose_taxonomy
 from tests.conftest import GOLDEN, SAMPLES
 
 
@@ -47,8 +46,9 @@ def test_composition_groups_by_activity_and_builds_composite(methodology):
 
 def test_initial_changeset_creates_nodes_skills_elements(methodology):
     _, comp = _sup(methodology)
-    cs = build_changeset(comp, bootstrap_taxonomy(comp), methodology)
-    assert cs.count(OpType.CREATE_NODE) == 2
+    comp, taxonomy = propose_taxonomy(comp, methodology)
+    cs = build_changeset(comp, taxonomy, methodology)
+    assert cs.count(OpType.CREATE_NODE) == 1  # the process; its activity skills hang from it directly
     assert cs.count(OpType.CREATE_SKILL) == 2
     assert cs.count(OpType.ADD_ELEMENT) == sum(len(s.elements) for s in comp.skills)
     rules = [o for o in cs.operations if o.op_type is OpType.ADD_ELEMENT and o.payload["kind"] == "threshold"]
@@ -72,13 +72,10 @@ def test_changeset_enriches_existing_skill_instead_of_duplicating(methodology):
             )
         ],
     )
-    cs = build_changeset(
-        comp,
-        bootstrap_taxonomy(comp),
-        methodology,
-        existing_skills=[existing],
-        existing_nodes=[ExistingNode(id=uuid4(), name="Procure to Pay Process", parent_id=None)],
-    )
+    process = ExistingProcess(id=uuid4(), code="P-01", name=comp.process_title)
+    comp, taxonomy = propose_taxonomy(comp, methodology, ExistingTaxonomy(processes=[process]))
+    cs = build_changeset(comp, taxonomy, methodology, existing_skills=[existing])
+    assert cs.count(OpType.CREATE_NODE) == 0  # the process exists already
     assert cs.count(OpType.CREATE_SKILL) == 1  # only the new composite
     source_updates = [o for o in cs.operations if o.op_type is OpType.UPDATE_ELEMENT_SOURCE]
     assert [o.target_id for o in source_updates] == [el_id]

@@ -1,11 +1,11 @@
-"""Taxonomy: flat node list (the UI builds the tree) and renaming."""
+"""Taxonomy: flat node list (the UI builds the tree), level-1 domains defined by the user, renaming."""
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from skillsgen.api.deps import MethodologyDep, SessionDep, TenantDep, UserDep
-from skillsgen.changesets import NotFoundError, rename_node
+from skillsgen.changesets import NotFoundError, create_domain, rename_node, update_node_description
 from skillsgen.domain.models import NodeAlias, NodeStatus, SkillNodeLink, TaxonomyNode
 
 router = APIRouter(prefix="/api/taxonomy", tags=["taxonomy"])
@@ -14,6 +14,7 @@ router = APIRouter(prefix="/api/taxonomy", tags=["taxonomy"])
 class NodeOut(BaseModel):
     code: str
     name: str
+    kind: str  # domain | process | subprocess
     description: str
     parent_code: str | None
     depth: int
@@ -24,7 +25,20 @@ class NodeOut(BaseModel):
 
 
 class NodePatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1)
+    description: str | None = None
+
+
+class DomainIn(BaseModel):
+    code: str = Field(min_length=1, max_length=4)
     name: str = Field(min_length=1)
+    description: str = ""
+
+
+class DefaultDomain(BaseModel):
+    code: str
+    name: str
+    description: str
 
 
 @router.get("", response_model=list[NodeOut])
@@ -32,6 +46,12 @@ def list_nodes(session: SessionDep) -> list[NodeOut]:
     nodes = session.scalars(
         select(TaxonomyNode).where(TaxonomyNode.status == NodeStatus.ACTIVE).order_by(TaxonomyNode.path)
     ).all()
+    # roots (the user's domains first) in creation order, then every branch in code order
+    roots = sorted(
+        (n for n in nodes if n.parent_id is None), key=lambda n: (n.kind != "domain", n.created_at)
+    )
+    root_rank = {n.path.split(".")[0]: i for i, n in enumerate(roots)}
+    nodes = sorted(nodes, key=lambda n: (root_rank.get(n.path.split(".")[0], len(roots)), n.path))
     codes = {n.id: n.code for n in nodes}
     skills = dict(
         session.execute(select(SkillNodeLink.node_id, func.count()).group_by(SkillNodeLink.node_id)).all()
@@ -43,6 +63,7 @@ def list_nodes(session: SessionDep) -> list[NodeOut]:
         NodeOut(
             code=n.code,
             name=n.name,
+            kind=n.kind,
             description=n.description,
             parent_code=codes.get(n.parent_id) if n.parent_id else None,
             depth=n.depth,
@@ -55,13 +76,33 @@ def list_nodes(session: SessionDep) -> list[NodeOut]:
     ]
 
 
+@router.get("/domains/defaults", response_model=list[DefaultDomain])
+def default_domains(m: MethodologyDep) -> list[DefaultDomain]:
+    """The standard level-1 domains of the methodology, offered when none exists yet."""
+    return [DefaultDomain.model_validate(d) for d in m.taxonomy.get("default_domains", [])]
+
+
+@router.post("/domains", response_model=NodeOut, status_code=201)
+def post_domain(
+    body: DomainIn, session: SessionDep, tenant: TenantDep, m: MethodologyDep, user: UserDep
+) -> NodeOut:
+    try:
+        create_domain(session, tenant, body.code, body.name, body.description, m, user)
+    except ValueError as exc:
+        raise HTTPException(409 if "Esiste già" in str(exc) else 422, str(exc)) from exc
+    code = body.code.strip().upper()
+    return next(n for n in list_nodes(session) if n.code == code)
+
+
 @router.patch("/{code}", response_model=NodeOut)
 def patch_node(
     code: str, body: NodePatch, session: SessionDep, tenant: TenantDep, m: MethodologyDep, user: UserDep
 ) -> NodeOut:
     try:
-        rename_node(session, tenant, code, body.name, m, user)
+        if body.name is not None:
+            rename_node(session, tenant, code, body.name, m, user)
+        if body.description is not None:
+            update_node_description(session, tenant, code, body.description, m, user)
     except NotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
-    node = next(n for n in list_nodes(session) if n.code == code)
-    return node
+    return next(n for n in list_nodes(session) if n.code == code)

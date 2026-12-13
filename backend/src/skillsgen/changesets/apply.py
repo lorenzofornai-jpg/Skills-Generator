@@ -136,13 +136,27 @@ class _Applier:
         nums = [int(m.group(1)) for c in codes if (m := re.fullmatch(r"SK-(\d+)", c))]
         return f"SK-{max(nums, default=0) + 1:04d}"
 
-    def _node_code_and_path(self, parent: TaxonomyNode | None) -> tuple[str, str, int]:
+    def _node_code_and_path(
+        self, parent: TaxonomyNode | None, code: str | None = None
+    ) -> tuple[str, str, int]:
+        """Domains carry the code chosen by the user (C, S, G); other roots are P-01, P-02...; children
+        extend the parent code with two digits (C.01, C.01.03), never reusing a number."""
         if parent is None:
-            roots = self.s.scalar(select(func.count()).where(TaxonomyNode.parent_id.is_(None))) or 0
-            n = roots + 1
+            if code:
+                return code, code, 1
+            root_codes = self.s.scalars(
+                select(TaxonomyNode.code).where(TaxonomyNode.parent_id.is_(None))
+            ).all()
+            n = (
+                max((int(m.group(1)) for c in root_codes if (m := re.fullmatch(r"P-(\d+)", c))), default=0)
+                + 1
+            )
             return f"P-{n:02d}", f"P{n:02d}", 1
-        siblings = self.s.scalar(select(func.count()).where(TaxonomyNode.parent_id == parent.id)) or 0
-        n = siblings + 1
+        child_codes = self.s.scalars(
+            select(TaxonomyNode.code).where(TaxonomyNode.parent_id == parent.id)
+        ).all()
+        suffix = re.compile(re.escape(parent.code) + r"\.(\d+)")
+        n = max((int(m.group(1)) for c in child_codes if (m := suffix.fullmatch(c))), default=0) + 1
         return f"{parent.code}.{n:02d}", f"{parent.path}.{n:02d}", parent.depth + 1
 
     def _find_chunk(self, source: dict[str, str]) -> Chunk | None:
@@ -232,11 +246,14 @@ class _Applier:
         p = op.payload
         parent_id = self._resolve(p, "parent_ref", "parent_id")
         parent = self.s.get(TaxonomyNode, parent_id) if parent_id else None
-        code, path, depth = self._node_code_and_path(parent)
+        kind = p.get("kind", "process")
+        code, path, depth = self._node_code_and_path(parent, p.get("code") if kind == "domain" else None)
         node = TaxonomyNode(
             tenant_id=self.tenant_id,
             code=code,
             name=p["name"],
+            kind=kind,
+            locked=kind == "domain",  # level 1 belongs to the user: automatic processes never change it
             description=p.get("description", ""),
             parent_id=parent_id,
             path=path,
@@ -421,6 +438,16 @@ class _Applier:
             if self.cs.origin is ChangesetOrigin.USER:
                 node.locked_fields = sorted(set(node.locked_fields or []) | {"name"})
 
+    def update_node(self, op: Operation) -> None:
+        assert op.target_id is not None
+        node = self.s.get(TaxonomyNode, op.target_id)
+        if node is None:
+            raise ValueError("Node not found")
+        if "description" in op.payload:
+            node.description = op.payload["description"]
+            if self.cs.origin is ChangesetOrigin.USER:
+                node.locked_fields = sorted(set(node.locked_fields or []) | {"description"})
+
     # ---------------------------------------------------------------- publish
 
     def publish(self, result: ApplyResult) -> None:
@@ -460,6 +487,7 @@ HANDLERS = {
     OpType.DEPRECATE_ELEMENT: _Applier.deprecate_element,
     OpType.FLAG_CONFLICT: _Applier.resolve_conflict,
     OpType.RENAME_NODE: _Applier.rename_node,
+    OpType.UPDATE_NODE: _Applier.update_node,
 }
 
 

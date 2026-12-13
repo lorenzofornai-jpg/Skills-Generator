@@ -79,7 +79,7 @@ def test_ingest_apply_and_query(tenant_session, methodology):
     store = PostgresSkillStore(open_session, methodology=methodology)
     doc = store.get("SK-0001")
     assert doc is not None and doc.title == "Qualificare nuovo fornitore"
-    assert doc.primary_node.code == "P-01.01"
+    assert doc.primary_node.code == "P-01"  # one activity: it hangs from the process (no sub-processes)
     assert doc.elements[0].sources[0].document_code == "SOP-SUP-001"
     hits = store.search("controllo world-check del nuovo fornitore", top_k=3)
     assert hits[0].code == "SK-0001"
@@ -124,3 +124,74 @@ def test_reingest_same_version_is_noop_and_tenants_are_isolated(tenant_session, 
         s.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(uuid.uuid4())})
         assert s.scalar(select(func.count()).select_from(Skill)) == 0
     other_engine.dispose()
+
+
+class GroupingPlanner:
+    """Places the process under domain S and groups its first two activities into a sub-process."""
+
+    def __init__(self) -> None:
+        self.domains_seen: list[str] = []
+
+    def classify(self, process, document_code, activities, domains):
+        from skillsgen.taxonomy import DomainChoice
+
+        self.domains_seen = [d.code for d in domains]
+        return DomainChoice(domain_code="S", confidence=0.9, rationale="acquisti indiretti")
+
+    def group(self, process, skills, existing):
+        from skillsgen.taxonomy import SubprocessPlan
+        from skillsgen.taxonomy.planner import PlannedGroup
+
+        return SubprocessPlan(
+            groups=[PlannedGroup(name="Gestire i fornitori", description="Selezione e albo", skills=[1, 2])]
+        )
+
+
+def test_domains_processes_and_subprocesses(tenant_session, methodology):
+    from skillsgen.changesets import create_domain
+    from skillsgen.domain.models import TaxonomyNode
+
+    tenant, open_session = tenant_session
+    m = methodology.model_copy(update={"taxonomy": {**methodology.taxonomy, "subprocess_min_skills": 2}})
+    with open_session() as s:
+        for d in m.taxonomy["default_domains"]:
+            create_domain(s, tenant, d["code"], d["name"], d["description"], m, "admin")
+        planner = GroupingPlanner()
+        golden = GoldenExtractor(GOLDEN / "POL-PROC-001_rev2.0.yaml")
+        result = ingest(
+            s,
+            tenant,
+            (SAMPLES / "POL-PROC-001_rev2.0.md").read_text(),
+            "POL-PROC-001_rev2.0.md",
+            golden,
+            m,
+            mapping_meta_writer(golden.metadata),
+            planner=planner,
+        )
+        assert planner.domains_seen == ["C", "S", "G"]
+        applied = apply_changeset(s, result.changeset, m, approve_all=True)
+        assert applied.pending == 0
+
+    with open_session() as s:
+        nodes = {n.code: n for n in s.scalars(select(TaxonomyNode))}
+        assert nodes["S"].kind == "domain" and nodes["S"].locked
+        assert nodes["S.01"].kind == "process" and nodes["S.01"].name == "Procurement Policy"
+        assert nodes["S.01.01"].kind == "subprocess" and nodes["S.01.01"].name == "Gestire i fornitori"
+
+    store = PostgresSkillStore(open_session, methodology=m)
+    by_title = {d.title: d for d in (store.get(f"SK-{i:04d}") for i in range(1, 6)) if d}
+    assert by_title["Selezionare fornitore"].primary_node.code == "S.01.01"
+    assert by_title["Qualificare nuovo fornitore"].primary_node.code == "S.01"  # fits no group
+    sub = by_title["Gestire i fornitori"]
+    assert sub.type.value == "composite" and sub.primary_node.code == "S.01.01"
+    process = by_title["Procurement Policy"]
+    invoked = [
+        e.structured["invoke_skill"]
+        for e in process.elements
+        if e.structured and "invoke_skill" in e.structured
+    ]
+    assert sub.code in invoked and by_title["Selezionare fornitore"].code not in invoked
+
+    ctx = store.process_context(by_title["Selezionare fornitore"].code)
+    assert ctx["process"]["code"] == "S.01" and ctx["subprocess"]["code"] == "S.01.01"
+    assert ctx["next_phase"] == by_title["Gestire Approved Vendor List"].code

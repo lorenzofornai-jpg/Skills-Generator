@@ -164,3 +164,9 @@ label.choice.selected { border-color: var(--accent); background: var(--accent-so
 .pill-status.ok { background: var(--accent-soft); color: var(--accent); }
 .pill-status.ko { background: var(--warn-soft); color: var(--warn); }
 @media (max-width: 760px) { .choices { grid-template-columns: 1fr; } }
+
+/* taxonomy levels */
+.kind { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.kind-domain { background: var(--accent); color: #fff; border-color: var(--accent); }
+.kind-process { background: var(--accent-soft); color: var(--accent); border-color: #c7dedb; }
+.tree .node.domain { font-weight: 600; }

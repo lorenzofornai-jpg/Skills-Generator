@@ -1,6 +1,7 @@
 """Human edits. Each edit is a one-operation changeset (origin=user), approved by its author and applied
 at once: history, versioning and snapshots work exactly as for uploads. Edited content becomes locked."""
 
+import re
 from typing import Any
 from uuid import UUID
 
@@ -180,3 +181,50 @@ def rename_node(
         rationale="Rinomina manuale (il vecchio nome resta come alias)",
     )
     return _run(session, tenant_id, m, user, f"{node_code}: rinominato in «{name}»", op)
+
+
+DOMAIN_CODE = re.compile(r"[A-Z][A-Z0-9]{0,3}")
+
+
+def create_domain(
+    session: Session, tenant_id: UUID, code: str, name: str, description: str, m: Methodology, user: str
+) -> ApplyResult:
+    """A level-1 node. Domains belong to the user: created only here, locked against automatic changes."""
+    code = code.strip().upper()
+    if not DOMAIN_CODE.fullmatch(code):
+        raise ValueError(
+            "Il codice di un dominio è una lettera maiuscola, eventualmente seguita da 1-3 caratteri"
+        )
+    if session.scalar(select(TaxonomyNode).where(TaxonomyNode.code == code)) is not None:
+        raise ValueError(f"Esiste già un nodo con codice {code}")
+    op = ProposedOperation(
+        seq=1,
+        op_type=OpType.CREATE_NODE,
+        target_type="node",
+        target_ref="node:domain",
+        payload={"name": name.strip(), "description": description.strip(), "kind": "domain", "code": code},
+        risk=Risk.LOW,
+        confidence=1.0,
+        rationale="Dominio di livello 1 definito dall'utente",
+    )
+    return _run(session, tenant_id, m, user, f"{code}: nuovo dominio «{name.strip()}»", op)
+
+
+def update_node_description(
+    session: Session, tenant_id: UUID, node_code: str, description: str, m: Methodology, user: str
+) -> ApplyResult:
+    node = session.scalar(select(TaxonomyNode).where(TaxonomyNode.code == node_code))
+    if node is None:
+        raise NotFoundError(f"Node {node_code} not found")
+    op = ProposedOperation(
+        seq=1,
+        op_type=OpType.UPDATE_NODE,
+        target_type="node",
+        target_id=node.id,
+        payload={"description": description.strip()},
+        before={"description": node.description},
+        risk=Risk.LOW,
+        confidence=1.0,
+        rationale="Modifica manuale della descrizione",
+    )
+    return _run(session, tenant_id, m, user, f"{node_code}: descrizione aggiornata", op)

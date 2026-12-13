@@ -4,7 +4,8 @@ Tutte le tabelle hanno `id` (UUID), `tenant_id`, `created_at`, `updated_at`. Def
 `backend/src/skillsgen/domain/models.py`.
 
 ## Tassonomia
-- **TaxonomyNode**: `code` stabile leggibile (es. `P-FIN-03`), `name`, `description`, `inclusion_criteria`,
+- **TaxonomyNode**: `code` stabile leggibile (`C`, `C.01`, `C.01.03`; `P-01` per i processi creati prima dei domini),
+  `kind` (domain · process · subprocess), `name`, `description`, `inclusion_criteria`,
   `exclusion_criteria`, `parent_id`, `path` (ltree), `depth`, `status` (active · deprecated · merged),
   `merged_into_id` (redirect), `locked`, `locked_fields`, `methodology_version`.
 - **NodeAlias**: nomi alternativi e nomi precedenti di un nodo.

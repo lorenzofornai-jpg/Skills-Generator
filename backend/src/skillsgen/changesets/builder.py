@@ -16,7 +16,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from skillsgen.changesets.operations import OpType
-from skillsgen.domain.models import ChangesetOrigin, Decision, Risk
+from skillsgen.domain.models import ChangesetOrigin, Decision, Risk, SkillType
 from skillsgen.llm import Embedder
 from skillsgen.methodology import Methodology
 from skillsgen.reconciliation import MatchClass, MatchOutcome, decide
@@ -48,12 +48,6 @@ class ExistingSkill(BaseModel):
     title: str
     primary_node_id: UUID | None
     elements: list[ExistingElement] = Field(default_factory=list)
-
-
-class ExistingNode(BaseModel):
-    id: UUID
-    name: str
-    parent_id: UUID | None
 
 
 class ProposedOperation(BaseModel):
@@ -329,14 +323,12 @@ def build_changeset(
     methodology: Methodology,
     *,
     existing_skills: list[ExistingSkill] | None = None,
-    existing_nodes: list[ExistingNode] | None = None,
     adjudicator: Adjudicator | None = None,
     sources: SourceContext | None = None,
     version: VersionContext | None = None,
     embedder: Embedder | None = None,
 ) -> ProposedChangeset:
     existing_skills = existing_skills or []
-    existing_nodes = existing_nodes or []
     threshold = int(methodology.composition.get("activity_merge_threshold", 88))
     b = _Builder(
         methodology,
@@ -358,39 +350,45 @@ def build_changeset(
         if hit is not None and hit not in matched_skill.values():
             matched_skill[s.ref] = hit
 
-    # --- nodes (root matched by name; children follow their skill)
+    # --- nodes: existing ones are reused; a sub-process is created only if a new activity skill goes there
+    used_nodes = {
+        taxonomy.skill_node[s.ref]
+        for s in composition.skills
+        if s.ref not in matched_skill and s.type is not SkillType.COMPOSITE
+    }
     node_ids: dict[str, UUID] = {}
-    roots = [(n.name, n) for n in existing_nodes if n.parent_id is None]
+    skipped_nodes: set[str] = set()
     for node in taxonomy.nodes:
-        if node.parent_ref is None:
-            hit = _match_by_name(node.name, roots, threshold)
-            if hit is not None:
-                node_ids[node.ref] = hit.id
-                continue
-        else:
-            owner = next((r for r, n in taxonomy.skill_node.items() if n == node.ref), None)
-            if owner in matched_skill and matched_skill[owner].primary_node_id is not None:
-                node_ids[node.ref] = matched_skill[owner].primary_node_id  # type: ignore[assignment]
-                continue
+        if node.existing_id is not None:
+            node_ids[node.ref] = node.existing_id
+            continue
+        if node.kind == "subprocess" and node.ref not in used_nodes:
+            skipped_nodes.add(node.ref)
+            continue
         parent: dict[str, Any] = {}
-        if node.parent_ref is not None:
-            if node.parent_ref in node_ids:
-                parent = {"parent_id": str(node_ids[node.parent_ref])}
-            else:
-                parent = {"parent_ref": node.parent_ref}
+        if node.parent_id is not None:
+            parent = {"parent_id": str(node.parent_id)}
+        elif node.parent_ref is not None:
+            parent = (
+                {"parent_id": str(node_ids[node.parent_ref])}
+                if node.parent_ref in node_ids
+                else {"parent_ref": node.parent_ref}
+            )
         b.add(
             op_type=OpType.CREATE_NODE,
             target_type="node",
             target_ref=node.ref,
-            payload={"name": node.name, "description": node.description, **parent},
-            confidence=1.0,
-            rationale="Nodo proposto dalla struttura del documento",
+            payload={"name": node.name, "description": node.description, "kind": node.kind, **parent},
+            confidence=node.confidence,
+            rationale=node.rationale,
         )
 
     # --- skills and elements
     all_refs: dict[UUID, ExistingRef] = {r.id: r for s in existing_skills for r in _refs(s)}
     for skill in composition.skills:
         existing = matched_skill.get(skill.ref)
+        if existing is None and taxonomy.skill_node.get(skill.ref) in skipped_nodes:
+            continue  # composite of a sub-process whose activities all exist already
         if existing is None:
             node_ref = taxonomy.skill_node[skill.ref]
             node_target = (

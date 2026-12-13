@@ -156,6 +156,8 @@ class TaxonomyNode(TenantScoped, Base):
 
     code: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(255))
+    # domain (level 1, defined by the user) | process (level 2, one per document) | subprocess
+    kind: Mapped[str] = mapped_column(String(16), default="process")
     description: Mapped[str] = mapped_column(Text, default="")
     inclusion_criteria: Mapped[str] = mapped_column(Text, default="")
     exclusion_criteria: Mapped[str] = mapped_column(Text, default="")

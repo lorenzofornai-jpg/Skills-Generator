@@ -88,7 +88,10 @@ def test_review_and_edit_flow(client):
     skills = client.get("/api/skills").json()
     assert [s["code"] for s in skills] == ["SK-0001", "SK-0002"]
     assert client.get("/api/skills", params={"q": "punteggio ESG"}).json()[0]["code"] == "SK-0001"
-    assert [s["code"] for s in client.get("/api/skills", params={"node": "P-01.01"}).json()] == ["SK-0001"]
+    assert [s["code"] for s in client.get("/api/skills", params={"node": "P-01"}).json()] == [
+        "SK-0001",
+        "SK-0002",
+    ]
 
     skill = client.get("/api/skills/SK-0001").json()
     texts = [e["text"] for e in skill["document"]["elements"]]
@@ -123,8 +126,10 @@ def test_review_and_edit_flow(client):
     assert "Verificare sull'Approved Vendor List" in old.text
 
     # taxonomy rename keeps the old name as alias
-    node = client.patch("/api/taxonomy/P-01.01", json={"name": "Onboarding fornitore"}).json()
-    assert node["name"] == "Onboarding fornitore" and node["aliases"] == ["Qualificare nuovo fornitore"]
+    before = next(n for n in client.get("/api/taxonomy").json() if n["code"] == "P-01")
+    assert before["kind"] == "process"
+    node = client.patch("/api/taxonomy/P-01", json={"name": "Onboarding fornitore"}).json()
+    assert node["name"] == "Onboarding fornitore" and node["aliases"] == [before["name"]]
 
     # every edit is a changeset of origin user, already applied
     user_cs = [c for c in client.get("/api/changesets").json() if c["origin"] == "user"]

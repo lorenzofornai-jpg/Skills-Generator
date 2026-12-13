@@ -3,7 +3,6 @@
 from skillsgen.changesets.apply import ApplyResult, apply_changeset, save_changeset
 from skillsgen.changesets.builder import (
     ExistingElement,
-    ExistingNode,
     ExistingSkill,
     ProposedChangeset,
     ProposedOperation,
@@ -25,10 +24,12 @@ from skillsgen.changesets.review import (
 from skillsgen.changesets.user_edits import (
     NotFoundError,
     add_element,
+    create_domain,
     deprecate_element,
     edit_element,
     edit_skill,
     rename_node,
+    update_node_description,
 )
 
 __all__ = [
@@ -36,7 +37,6 @@ __all__ = [
     "ChangesetDetail",
     "ChangesetView",
     "ExistingElement",
-    "ExistingNode",
     "ExistingSkill",
     "NotFoundError",
     "OpType",
@@ -50,6 +50,7 @@ __all__ = [
     "apply_changeset",
     "build_changeset",
     "changeset_detail",
+    "create_domain",
     "decide",
     "deprecate_element",
     "edit_element",
@@ -58,4 +59,5 @@ __all__ = [
     "rename_node",
     "save_changeset",
     "set_resolution",
+    "update_node_description",
 ]

@@ -1,8 +1,14 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api, type TaxonomyNode } from "../../api";
+import { api, type DomainInput, type NodeKind, type TaxonomyNode } from "../../api";
 import { Badge, Empty, ErrorBox, Loading, PageHead, TYPE_LABELS } from "../../ui";
+
+const KIND_LABELS: Record<NodeKind, string> = {
+  domain: "Dominio",
+  process: "Processo",
+  subprocess: "Sottoprocesso",
+};
 
 interface TreeNode extends TaxonomyNode {
   children: TreeNode[];
@@ -15,7 +21,8 @@ function buildTree(nodes: TaxonomyNode[]): TreeNode[] {
     const parent = n.parent_code ? byCode.get(n.parent_code) : undefined;
     (parent ? parent.children : roots).push(n);
   }
-  return roots;
+  // domains first, in the order the user created them
+  return roots.sort((a, b) => Number(b.kind === "domain") - Number(a.kind === "domain"));
 }
 
 function Branch({ nodes, selected, onSelect }: { nodes: TreeNode[]; selected: string | null; onSelect: (c: string) => void }) {
@@ -23,11 +30,12 @@ function Branch({ nodes, selected, onSelect }: { nodes: TreeNode[]; selected: st
     <ul>
       {nodes.map((n) => (
         <li key={n.code}>
-          <div className={`node ${selected === n.code ? "selected" : ""}`} onClick={() => onSelect(n.code)}>
+          <div className={`node ${n.kind} ${selected === n.code ? "selected" : ""}`} onClick={() => onSelect(n.code)}>
             <span className="code">{n.code}</span>
             <span className="grow">{n.name}</span>
+            <span className={`kind kind-${n.kind}`}>{KIND_LABELS[n.kind]}</span>
             {n.locked_fields.includes("name") && <Badge value="locked" label="nome bloccato" />}
-            <span className="small muted">{n.skills} skill</span>
+            {n.skills > 0 && <span className="small muted">{n.skills} skill</span>}
           </div>
           {n.children.length > 0 && <Branch nodes={n.children} selected={selected} onSelect={onSelect} />}
         </li>
@@ -36,40 +44,176 @@ function Branch({ nodes, selected, onSelect }: { nodes: TreeNode[]; selected: st
   );
 }
 
-function NodePanel({ node }: { node: TaxonomyNode }) {
+function useInvalidate() {
   const qc = useQueryClient();
-  const [name, setName] = useState(node.name);
-  const skills = useQuery({ queryKey: ["skills", { node: node.code }], queryFn: () => api.skills({ node: node.code }) });
-  const rename = useMutation({
-    mutationFn: () => api.renameNode(node.code, name.trim()),
+  return () => {
+    qc.invalidateQueries({ queryKey: ["taxonomy"] });
+    qc.invalidateQueries({ queryKey: ["skills"] });
+  };
+}
+
+/** Level 1 belongs to the user: offered as the methodology's three standard domains, editable later. */
+function DomainSetup() {
+  const invalidate = useInvalidate();
+  const defaults = useQuery({ queryKey: ["default-domains"], queryFn: api.defaultDomains });
+  const [custom, setCustom] = useState<DomainInput>({ code: "", name: "", description: "" });
+  const createAll = useMutation({
+    mutationFn: async () => {
+      for (const d of defaults.data ?? []) await api.createDomain(d);
+    },
+    onSuccess: invalidate,
+  });
+  const createOne = useMutation({
+    mutationFn: () => api.createDomain(custom),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["taxonomy"] });
-      qc.invalidateQueries({ queryKey: ["skills"] });
+      setCustom({ code: "", name: "", description: "" });
+      invalidate();
     },
   });
   return (
     <div className="panel">
-      <h3>{node.code}</h3>
-      <div className="row" style={{ margin: "8px 0" }}>
-        <input value={name} onChange={(e) => setName(e.target.value)} />
+      <h3>Livello 1: i domini dei processi</h3>
+      <p className="muted">
+        Il primo livello della tassonomia lo decidi tu. Ogni processo ricavato dai documenti viene proposto sotto il
+        dominio il cui <b>cliente finale</b> coincide con chi riceve il risultato del processo; i livelli successivi
+        (processi e sottoprocessi) li costruisce l'app. Puoi rinominare i domini e cambiarne la descrizione quando vuoi.
+      </p>
+      {defaults.data && defaults.data.length > 0 && (
+        <>
+          <table>
+            <tbody>
+              {defaults.data.map((d) => (
+                <tr key={d.code}>
+                  <td>
+                    <code>{d.code}</code>
+                  </td>
+                  <td>
+                    <b>{d.name}</b>
+                    <div className="small muted">{d.description}</div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="row" style={{ marginTop: 10 }}>
+            <button className="primary" onClick={() => createAll.mutate()} disabled={createAll.isPending}>
+              {createAll.isPending ? "Creazione…" : "Usa questi tre domini"}
+            </button>
+          </div>
+          <ErrorBox error={createAll.error} />
+        </>
+      )}
+      <details style={{ marginTop: 14 }}>
+        <summary className="small">Oppure definisci un dominio diverso</summary>
+        <DomainForm value={custom} onChange={setCustom} />
         <button
-          className="primary"
-          disabled={!name.trim() || name.trim() === node.name || rename.isPending}
-          onClick={() => rename.mutate()}
+          onClick={() => createOne.mutate()}
+          disabled={!custom.code.trim() || !custom.name.trim() || createOne.isPending}
         >
-          Rinomina
+          Aggiungi dominio
+        </button>
+        <ErrorBox error={createOne.error} />
+      </details>
+    </div>
+  );
+}
+
+function DomainForm({ value, onChange }: { value: DomainInput; onChange: (v: DomainInput) => void }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "90px 1fr", gap: 8, margin: "10px 0" }}>
+      <input
+        placeholder="Codice"
+        maxLength={4}
+        value={value.code}
+        onChange={(e) => onChange({ ...value, code: e.target.value.toUpperCase() })}
+      />
+      <input placeholder="Nome, es. Processi core" value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} />
+      <span />
+      <textarea
+        rows={2}
+        placeholder="Cliente finale e cosa comprende: serve all'app per collocare i processi"
+        value={value.description}
+        onChange={(e) => onChange({ ...value, description: e.target.value })}
+      />
+    </div>
+  );
+}
+
+function AddDomain() {
+  const invalidate = useInvalidate();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState<DomainInput>({ code: "", name: "", description: "" });
+  const create = useMutation({
+    mutationFn: () => api.createDomain(value),
+    onSuccess: () => {
+      setOpen(false);
+      setValue({ code: "", name: "", description: "" });
+      invalidate();
+    },
+  });
+  if (!open)
+    return (
+      <button className="small" onClick={() => setOpen(true)} style={{ marginTop: 10 }}>
+        + Aggiungi dominio
+      </button>
+    );
+  return (
+    <div style={{ marginTop: 10 }}>
+      <DomainForm value={value} onChange={setValue} />
+      <div className="row">
+        <button className="primary" onClick={() => create.mutate()} disabled={!value.code || !value.name || create.isPending}>
+          Aggiungi
+        </button>
+        <button onClick={() => setOpen(false)}>Annulla</button>
+      </div>
+      <ErrorBox error={create.error} />
+    </div>
+  );
+}
+
+function NodePanel({ node }: { node: TaxonomyNode }) {
+  const invalidate = useInvalidate();
+  const [name, setName] = useState(node.name);
+  const [description, setDescription] = useState(node.description);
+  const skills = useQuery({ queryKey: ["skills", { node: node.code }], queryFn: () => api.skills({ node: node.code }) });
+  const save = useMutation({
+    mutationFn: () =>
+      api.patchNode(node.code, {
+        name: name.trim() !== node.name ? name.trim() : undefined,
+        description: description.trim() !== node.description ? description.trim() : undefined,
+      }),
+    onSuccess: invalidate,
+  });
+  const changed = (name.trim() && name.trim() !== node.name) || description.trim() !== node.description;
+  return (
+    <div className="panel">
+      <h3>
+        {node.code} <span className={`kind kind-${node.kind}`}>{KIND_LABELS[node.kind]}</span>
+      </h3>
+      <label>
+        <span className="small muted">Nome</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>
+        <span className="small muted">
+          Descrizione{node.kind === "domain" && " (chi è il cliente finale: l'app la usa per collocare i processi)"}
+        </span>
+        <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      <div className="row" style={{ margin: "8px 0" }}>
+        <button className="primary" disabled={!changed || save.isPending} onClick={() => save.mutate()}>
+          Salva
         </button>
       </div>
-      <ErrorBox error={rename.error} />
-      {node.description && <p className="muted">{node.description}</p>}
+      <ErrorBox error={save.error} />
       {node.aliases.length > 0 && (
         <p className="small">
           <b>Alias:</b> {node.aliases.join(", ")}
         </p>
       )}
       <p className="small muted">
-        Rinominando, il vecchio nome resta come alias e il nome viene bloccato: le riorganizzazioni automatiche non
-        lo cambieranno.
+        Rinominando, il vecchio nome resta come alias e nome e descrizione vengono bloccati: le riorganizzazioni
+        automatiche non li cambieranno.
       </p>
       <h3 style={{ marginTop: 16 }}>Skills nel ramo</h3>
       {skills.data?.length ? (
@@ -100,26 +244,41 @@ export function TaxonomyPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const tree = useMemo(() => buildTree(tax.data ?? []), [tax.data]);
   const node = tax.data?.find((n) => n.code === selected);
+  const domains = (tax.data ?? []).filter((n) => n.kind === "domain");
+  const orphans = tree.filter((n) => n.kind !== "domain");
   return (
     <>
       <PageHead
         title="Tassonomia"
-        subtitle="Ricavata dai documenti caricati. Gli ID dei nodi restano stabili anche quando la struttura cambia."
+        subtitle="Livello 1 definito da te; processi e sottoprocessi ricavati dai documenti. Gli ID restano stabili anche quando la struttura cambia."
       />
       <ErrorBox error={tax.error} />
       {tax.isLoading ? (
         <Loading />
-      ) : tree.length ? (
-        <div className="grid2">
-          <div className="panel tree">
-            <Branch nodes={tree} selected={selected} onSelect={setSelected} />
-          </div>
-          {node ? <NodePanel key={node.code + node.name} node={node} /> : <Empty>Seleziona un nodo.</Empty>}
-        </div>
       ) : (
-        <Empty>
-          La tassonomia è vuota: <Link to="/uploads">carica un documento</Link>.
-        </Empty>
+        <>
+          {domains.length === 0 && <DomainSetup />}
+          {domains.length > 0 && orphans.length > 0 && (
+            <div className="alert warn">
+              {orphans.length === 1 ? "Un processo è stato creato" : `${orphans.length} processi sono stati creati`} prima
+              dei domini e si trova fuori dal livello 1. I documenti caricati da ora in poi vengono collocati nei domini.
+            </div>
+          )}
+          {tree.length > 0 && (
+            <div className="grid2">
+              <div className="panel tree">
+                <Branch nodes={tree} selected={selected} onSelect={setSelected} />
+                {domains.length > 0 && <AddDomain />}
+              </div>
+              {node ? <NodePanel key={node.code + node.name + node.description} node={node} /> : <Empty>Seleziona un nodo.</Empty>}
+            </div>
+          )}
+          {domains.length > 0 && (tax.data ?? []).every((n) => n.kind === "domain") && (
+            <Empty>
+              Nessun processo ancora: <Link to="/uploads">carica un documento</Link>.
+            </Empty>
+          )}
+        </>
       )}
     </>
   );
