@@ -9,10 +9,17 @@ Attività del processo:
 {{activities}}
 
 Regole:
-- Scegli il dominio il cui cliente finale coincide con chi riceve il risultato del processo: il mercato,
-  le funzioni interne o gli stakeholder.
-- Non basarti sul nome della funzione che lo esegue: un processo svolto dall'ufficio acquisti può essere
-  core (acquisto dei materiali venduti) o di supporto (acquisti indiretti); decide chi ne beneficia.
+- **Core**: il processo concorre, anche indirettamente, a produrre o consegnare beni e servizi al
+  mercato. Gli acquisti e l'approvvigionamento sono core, perché alimentano la produzione; così anche
+  logistica, vendite, fatturazione ai clienti e incassi.
+- **Supporto**: il processo non incide sulla produzione di beni e servizi per il mercato e serve solo
+  le funzioni interne (per esempio risorse umane, sistemi informativi, legale, servizi generali).
+- **Governo**: il processo indirizza e controlla l'azienda per conto degli stakeholder (strategia,
+  pianificazione e controllo, rischi e compliance, audit).
+- Le descrizioni dei domini qui sopra sono la definizione dell'utente e prevalgono su queste regole
+  quando sono diverse.
+- Non basarti sul nome della funzione che esegue il processo, né sulla presenza di attività accessorie
+  di controllo o di KPI: conta il contributo del processo nel suo insieme.
 - `process_name` è il nome di business del processo, come comparirebbe in una mappa dei processi
   aziendali (per esempio «Procure-to-Pay» o «Gestione dei rimborsi spese»): senza codice o versione del
   documento, senza nome dell'azienda, senza trattini bassi. Se il titolo è già un buon nome, riusalo.

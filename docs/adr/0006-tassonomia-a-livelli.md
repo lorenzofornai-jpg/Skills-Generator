@@ -44,3 +44,7 @@ da ricavare dai documenti.
   si ricava dal titolo togliendo codice, versione e trattini bassi. Il nome pulito si confronta di nuovo
   con i processi esistenti, così due documenti sullo stesso processo con titoli diversi convergono.
 - In revisione ogni sottoprocesso proposto mostra la sua descrizione e l'elenco delle attività raggruppate.
+- Criterio dei domini rivisto: è **core** ogni processo che concorre, anche indirettamente, a produrre e
+  consegnare beni e servizi al mercato, compresi acquisti e approvvigionamento; è **di supporto** il processo
+  che non incide su quella produzione (risorse umane, sistemi informativi, legale, servizi generali). Le
+  descrizioni dei domini scritte dall'utente prevalgono sulle regole del prompt.

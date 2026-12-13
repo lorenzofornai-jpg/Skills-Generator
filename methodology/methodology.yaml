@@ -130,15 +130,16 @@ taxonomy:
     - code: C
       name: Processi core
       description: >-
-        Il cliente finale è il mercato: processi che creano e consegnano il valore ai clienti
-        (es. ricerca e sviluppo, produzione, logistica, vendite, servizio clienti, approvvigionamento
-        dei beni venduti, servizi finanziari offerti ai clienti).
+        Il cliente finale è il mercato: processi che concorrono a produrre e consegnare beni e servizi
+        ai clienti, compresi quelli che li alimentano (es. ricerca e sviluppo, approvvigionamento e
+        acquisti, produzione, logistica, vendite, servizio clienti, fatturazione attiva e incassi,
+        servizi finanziari offerti ai clienti).
     - code: S
       name: Processi di supporto
       description: >-
-        Il cliente finale sono le funzioni aziendali interne: processi che forniscono risorse e servizi
-        al resto dell'azienda (es. risorse umane, amministrazione e finanza, acquisti indiretti, legale,
-        sistemi informativi, facility management).
+        Il cliente finale sono le funzioni aziendali interne: processi che non incidono sulla produzione
+        di beni e servizi per il mercato e forniscono risorse e servizi al resto dell'azienda (es. risorse
+        umane, sistemi informativi, legale, facility management, servizi generali).
     - code: G
       name: Processi di governo
       description: >-
