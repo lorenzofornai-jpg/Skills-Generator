@@ -136,6 +136,7 @@ nuova versione della skill e **blocca** l'elemento modificato, che i caricamenti
   chiavi API e OAuth 2.1 (RFC 9728), perimetro di tassonomia, tool per profilo, proposte degli agenti in
   revisione, telemetria e lacune di copertura, ricerca ibrida con embeddings (Voyage, OpenAI, locale)
 - **M4** tassonomia emergente completa e auto-miglioramento
+- **M5** (da pianificare) distribuzione on-premise per i clienti: vedi [docs/roadmap.md](docs/roadmap.md)
 
 ### Lingua dell'interfaccia
 
