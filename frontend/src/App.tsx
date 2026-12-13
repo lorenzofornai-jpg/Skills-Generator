@@ -16,17 +16,9 @@ import { SkillsListPage } from "./features/skills/SkillsListPage";
 import { TaxonomyPage } from "./features/taxonomy/TaxonomyPage";
 import { UploadsPage } from "./features/uploads/UploadsPage";
 import { Spinner, isActive, useJobs } from "./features/uploads/jobProgress";
+import { ImprovementPage } from "./features/improvement/ImprovementPage";
 import { LangSwitch, t } from "./i18n";
-import { Empty, PageHead } from "./ui";
-
-function Placeholder({ title, text }: { title: string; text: string }) {
-  return (
-    <>
-      <PageHead title={title} />
-      <Empty>{text}</Empty>
-    </>
-  );
-}
+import { Empty } from "./ui";
 
 export function App() {
   const [user, setUser] = useState(currentUser());
@@ -85,17 +77,7 @@ export function App() {
           <Route path="/skills/:code" element={<SkillEditorPage />} />
           <Route path="/mcp-profiles" element={<McpProfilesPage />} />
           <Route path="/mcp-profiles/:id" element={<McpProfileDetailPage />} />
-          <Route
-            path="/improvement"
-            element={
-              <Placeholder
-                title={t("Auto-miglioramento")}
-                text={t(
-                  "Proposte, eval e approvazioni della metodologia: milestone M4.",
-                )}
-              />
-            }
-          />
+          <Route path="/improvement" element={<ImprovementPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Empty>{t("Pagina non trovata.")}</Empty>} />
         </Routes>

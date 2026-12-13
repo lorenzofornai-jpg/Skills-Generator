@@ -383,6 +383,35 @@ export const EN: Record<string, string> = {
   Processo: "Process",
   Sottoprocesso: "Sub-process",
 
+  // improvement
+  "Regole superate (non più valide)": "Superseded rules (no longer valid)",
+  "Verifica del {date}": "Check of {date}",
+  "metodologia {v}": "methodology {v}",
+  "Prima verifica: la versione attuale della guida è stata registrata.":
+    "First check: the current version of the guide has been recorded.",
+  "La guida è cambiata dall'ultima verifica.":
+    "The guide has changed since the last check.",
+  "La guida non è cambiata dall'ultima verifica.":
+    "The guide has not changed since the last check.",
+  "Apri la guida": "Open the guide",
+  "Nessun modello linguistico configurato: è stato verificato solo se la guida è cambiata. Configura Claude in Impostazioni per avere le proposte.":
+    "No language model configured: only whether the guide changed was checked. Configure Claude in Settings to get proposals.",
+  "Nessuna modifica proposta: la metodologia segue la guida.":
+    "No changes proposed: the methodology follows the guide.",
+  "Modifiche proposte alla metodologia": "Proposed methodology changes",
+  "La guida chiede": "The guide asks",
+  "Oggi l'app": "Today the app",
+  "Copia come testo": "Copy as text",
+  "Le proposte non cambiano nulla da sole: diventano una nuova versione della metodologia, da approvare.":
+    "Proposals change nothing by themselves: they become a new methodology version, to be approved.",
+  "Allineamento della metodologia alle best practice di Anthropic per le skills.":
+    "Keeping the methodology aligned with Anthropic's skill best practices.",
+  "Best practice delle skills": "Skill best practices",
+  "Ogni nuova skill viene già controllata con le regole della guida (nome, descrizione d'uso, lunghezza, date, frasi di test): gli scostamenti compaiono in Revisione. Quando vuoi, l'app rilegge la guida e propone come aggiornare la metodologia. Non parte mai da sola.":
+    "Every new skill is already checked against the guide's rules (name, description, length, dates, test phrases): departures show up in Review. Whenever you want, the app rereads the guide and proposes how to update the methodology. It never runs by itself.",
+  "Lettura della guida e confronto…": "Reading the guide and comparing…",
+  "Verifica best practice": "Check best practices",
+
   // fixed texts written by the server
   "Estratto dal documento": "Extracted from the document",
   "Nuova attività estratta": "New activity extracted",
@@ -473,6 +502,43 @@ export const EN_SERVER: [RegExp, string][] = [
   ],
   [/^La nuova fonte aggiunge dettagli /, "The new source adds details "],
   [/, similarità (\d)/, ", similarity $1"],
+  // best practice notes
+  [/^Best practice, «(.*?)»: /, "Best practice, “$1”: "],
+  [
+    /descrizione d'uso non in terza persona: finisce nel prompt di sistema dell'agente/g,
+    "description not in the third person: it goes into the agent's system prompt",
+  ],
+  [
+    /la descrizione d'uso non dice quando usare la skill/g,
+    "the description does not say when to use the skill",
+  ],
+  [/descrizione d'uso vuota/g, "empty description"],
+  [
+    /la descrizione d'uso contiene tag XML/g,
+    "the description contains XML tags",
+  ],
+  [
+    /descrizione d'uso di (\d+) caratteri \(massimo (\d+)\)/g,
+    "description of $1 characters (maximum $2)",
+  ],
+  [
+    /il nome contiene parole riservate: /g,
+    "the name contains reserved words: ",
+  ],
+  [
+    /meno di 3 frasi di test per verificare che gli agenti trovino la skill/g,
+    "fewer than 3 test phrases to check that agents find the skill",
+  ],
+  [
+    /(\d+) elementi con date o anni, da verificare che restino validi \(es\. /g,
+    "$1 elements with dates or years, check they stay valid (e.g. ",
+  ],
+  [
+    /circa (\d+) righe: oltre il limite consigliato, dividere la skill/g,
+    "about $1 lines: over the recommended limit, split the skill",
+  ],
+  [/^Guida non raggiungibile: /, "Guide not reachable: "],
+  [/^Modello linguistico non disponibile: /, "Language model not available: "],
   // skill warnings
   [
     /(\d+) passi: valutare la divisione in sotto-skill/g,

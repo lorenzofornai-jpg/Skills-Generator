@@ -11,7 +11,8 @@ export type Section =
   | "controls"
   | "related"
   | "resources"
-  | "glossary";
+  | "glossary"
+  | "superseded";
 
 export interface SourceRef {
   document_code: string;
@@ -348,7 +349,36 @@ export interface LlmSettingsInput {
   ollama_model?: string;
 }
 
+export interface BestPracticeProposal {
+  topic: string;
+  guide_says: string;
+  app_does: string;
+  change: string;
+  where: string;
+}
+
+export interface BestPracticeResult {
+  checked_at: string;
+  source_url: string;
+  methodology_version: string;
+  changed: boolean;
+  first_check: boolean;
+  analysed: boolean;
+  summary: string;
+  proposals: BestPracticeProposal[];
+}
+
 export const api = {
+  bestPractices: () =>
+    request<BestPracticeResult | null>(
+      "GET",
+      "/api/improvement/best-practices",
+    ),
+  checkBestPractices: () =>
+    request<BestPracticeResult>(
+      "POST",
+      "/api/improvement/best-practices/check",
+    ),
   llmSettings: () => request<LlmSettings>("GET", "/api/settings/llm"),
   saveLlmSettings: (body: LlmSettingsInput) =>
     request<LlmSettings>("PUT", "/api/settings/llm", body),

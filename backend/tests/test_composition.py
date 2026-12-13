@@ -167,3 +167,42 @@ def test_composites_never_match_by_content_and_activities_never_join_a_composite
     comp, taxonomy = propose_taxonomy(comp, methodology)
     cs = build_changeset(comp, taxonomy, methodology, existing_skills=[other])
     assert cs.count(OpType.CREATE_SKILL) == 2 and not cs.existing_refs
+
+
+def test_best_practice_checks(methodology):
+    from skillsgen.domain.models import Section
+    from skillsgen.skills.lint import best_practice_issues
+
+    good = best_practice_issues(
+        title="Registrare il reclamo",
+        name="registrare-il-reclamo",
+        description="Guida la registrazione di un reclamo in Salesforce. Da usare quando arriva un reclamo.",
+        trigger_tests=["a", "b", "c"],
+        elements=[(Section.PROCEDURE, "Aprire il caso entro 1 giorno lavorativo")],
+        methodology=methodology,
+    )
+    assert good == []
+    bad = best_practice_issues(
+        title="Claude helper",
+        name="claude-helper",
+        description="Usa questa skill per i reclami.",
+        trigger_tests=["a"],
+        elements=[
+            (Section.RULES, "Obiettivo 2027: rispondere al 95% dei reclami"),
+            (Section.SUPERSEDED, "Non più valida: soglia del 2024"),
+        ],
+        methodology=methodology,
+    )
+    text = " | ".join(bad)
+    assert "riservate: claude" in text and "terza persona" in text and "quando usare" in text
+    assert "meno di 3 frasi" in text and "1 elementi con date" in text  # the superseded one is not counted
+
+
+def test_default_description_is_third_person_with_what_and_when(methodology):
+    from skillsgen.skills.composer import PROCESS_ACTIVITY, default_meta_for
+
+    meta = default_meta_for(methodology)("Registrare il reclamo", "Gestione reclami", [])
+    assert meta.trigger_description.startswith("Guida l'attività «Registrare il reclamo»")
+    assert "Da usare quando si deve registrare il reclamo" in meta.trigger_description
+    process = default_meta_for(methodology)(PROCESS_ACTIVITY, "Gestione reclami", [])
+    assert process.trigger_description.startswith("Dà la visione d'insieme del processo Gestione reclami")

@@ -33,6 +33,7 @@ SECTION_PREFIX = {
     Section.RELATED: "L",
     Section.RESOURCES: "X",
     Section.GLOSSARY: "G",
+    Section.SUPERSEDED: "SR",
 }
 PROCEDURAL_KINDS = {"step", "decision"}
 DECISIONAL_KINDS = {"rule", "threshold", "control"}
@@ -125,7 +126,7 @@ def _cluster_activities(names: list[str], threshold: int) -> dict[str, str]:
 
 
 def _skill_type(elements: list[DraftElement]) -> SkillType:
-    kinds = {e.kind for e in elements}
+    kinds = {e.kind for e in elements if e.section is not Section.SUPERSEDED}
     if kinds & PROCEDURAL_KINDS:
         return SkillType.PROCEDURAL
     if kinds & DECISIONAL_KINDS:
@@ -189,17 +190,35 @@ log = logging.getLogger(__name__)
 PROCESS_ACTIVITY = "__process__"  # activity name passed to meta writers for the composite skill
 
 
-def _default_meta(activity: str, process: str, _: list[DraftElement]) -> SkillMeta:
+def default_meta_for(methodology: Methodology) -> MetaWriter:
+    """Title and description without a language model, from the methodology's templates (third person,
+    what the skill does and when to use it, as the skill authoring best practices ask)."""
+    bp = methodology.best_practices
+
+    def write(activity: str, process: str, elements: list[DraftElement]) -> SkillMeta:
+        if activity == PROCESS_ACTIVITY:
+            template = bp.get("default_trigger_process", "{process}")
+            return SkillMeta(title=process, trigger_description=template.format(process=process).strip())
+        template = bp.get("default_trigger_activity", "{activity} ({process})")
+        lower = activity[:1].lower() + activity[1:]
+        text = template.format(activity=activity, activity_lower=lower, process=process)
+        return SkillMeta(title=activity, trigger_description=text.strip())
+
+    return write
+
+
+def _default_meta(activity: str, process: str, elements: list[DraftElement]) -> SkillMeta:
+    """Fallback when no methodology is at hand (tests, dry runs)."""
     if activity == PROCESS_ACTIVITY:
         return SkillMeta(
             title=process,
-            trigger_description=f"Usa questa skill per la visione d'insieme del processo {process}: "
-            "fasi e skill da eseguire, regole trasversali, ruoli e glossario.",
+            trigger_description=f"Dà la visione d'insieme del processo {process}: fasi, skill da eseguire, "
+            "regole trasversali, ruoli e glossario. Da usare per orientarsi nel processo.",
         )
     return SkillMeta(
         title=activity,
-        trigger_description=f"Usa questa skill quando devi {activity[:1].lower()}{activity[1:]} "
-        f"nel processo {process}.",
+        trigger_description=f"Guida l'attività «{activity}» del processo {process}. Da usare quando si deve "
+        f"{activity[:1].lower()}{activity[1:]}.",
     )
 
 
@@ -209,7 +228,7 @@ def compose_skills(
     methodology: Methodology,
     meta_writer: MetaWriter | None = None,
 ) -> Composition:
-    write_meta = meta_writer or _default_meta
+    write_meta = meta_writer or default_meta_for(methodology)
     threshold = int(methodology.composition.get("activity_merge_threshold", 88))
     process = identity.title
 
@@ -423,7 +442,7 @@ def llm_meta_writer(client: LLMClient, methodology: Methodology) -> MetaWriter:
             return client.structured(prompt, SkillMeta, model=methodology.models["naming"], max_tokens=2000)
         except Exception:  # naming is cosmetic: a failed call must not lose the whole document
             log.warning("write_trigger failed for %r, default meta used", activity, exc_info=True)
-            return _default_meta(activity, process, elements)
+            return default_meta_for(methodology)(activity, process, elements)
 
     return write
 
@@ -438,6 +457,7 @@ __all__ = [
     "SkillMeta",
     "activity_similarity",
     "compose_skills",
+    "default_meta_for",
     "draft_document",
     "llm_meta_writer",
     "mapping_meta_writer",
