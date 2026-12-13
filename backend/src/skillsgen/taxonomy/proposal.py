@@ -148,6 +148,19 @@ def _group_rationale(description: str, members: list[SkillDraft]) -> str:
     return f"{head}. Attività: {titles}." if head else f"Attività: {titles}."
 
 
+def _name_process_composite(composition: Composition, name: str) -> Composition:
+    """The process composite takes the business name of the process, not the document title."""
+    if not name.strip():
+        return composition
+    skills = [
+        s.model_copy(update={"title": name, "name": slugify(name), "activity": name})
+        if s.ref == "skill:0" and s.type is SkillType.COMPOSITE
+        else s
+        for s in composition.skills
+    ]
+    return composition.model_copy(update={"skills": skills})
+
+
 def _invoke(key: str, skill: SkillDraft) -> DraftElement:
     return DraftElement(
         key=key,
@@ -217,6 +230,7 @@ def propose_taxonomy(
     threshold = int(methodology.composition.get("activity_merge_threshold", 88))
     process_node, process_hit, notes = _process_node(composition, existing, planner, threshold)
     nodes = [process_node]
+    composition = _name_process_composite(composition, process_node.name)
 
     activity_skills = [s for s in composition.skills if s.type is not SkillType.COMPOSITE]
     composite = composition.composite

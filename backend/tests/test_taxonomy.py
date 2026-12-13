@@ -106,9 +106,10 @@ def test_process_gets_a_business_name_and_groups_list_their_activities(methodolo
             ),
         }
     )
-    _, tax = propose_taxonomy(_policy(m), m, ExistingTaxonomy(domains=DOMAINS), LLMPlanner(llm, m))
+    comp, tax = propose_taxonomy(_policy(m), m, ExistingTaxonomy(domains=DOMAINS), LLMPlanner(llm, m))
     process, sub = tax.nodes
     assert process.name == "Gestione acquisti"
+    assert comp.skills[-1].type is SkillType.COMPOSITE and comp.skills[-1].title == "Gestione acquisti"
     assert (
         sub.rationale.startswith("Albo fornitori. Attività: ")
         and "Qualificare nuovo fornitore" in sub.rationale
