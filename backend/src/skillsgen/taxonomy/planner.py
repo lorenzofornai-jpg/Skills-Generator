@@ -2,6 +2,7 @@
 activity skills group into sub-processes. Backed by an LLM (prompts classify_process, group_subprocesses) or
 by a heuristic when no model is configured (golden extractions, tests)."""
 
+import logging
 import re
 import unicodedata
 from typing import Protocol
@@ -11,6 +12,8 @@ from pydantic import BaseModel, Field
 
 from skillsgen.llm import LLMClient, render_template
 from skillsgen.methodology import Methodology
+
+log = logging.getLogger(__name__)
 
 
 class Domain(BaseModel):
@@ -105,7 +108,13 @@ class LLMPlanner:
             document_code=document_code,
             activities="\n".join(f"- {a}" for a in activities[:60]),
         )
-        return self.client.structured(prompt, DomainChoice, model=self.m.models["taxonomy"], max_tokens=600)
+        try:
+            return self.client.structured(
+                prompt, DomainChoice, model=self.m.models["taxonomy"], max_tokens=1500
+            )
+        except Exception:  # placing the process must not lose the document: fall back on word overlap
+            log.warning("classify_process failed, heuristic domain used", exc_info=True)
+            return HeuristicPlanner().classify(process, document_code, activities, domains)
 
     def group(
         self, process: str, skills: list[SkillSummary], existing: list[ExistingSubprocess]
@@ -119,6 +128,10 @@ class LLMPlanner:
             max_children=self.m.taxonomy.get("max_children", 9),
             output_language=self.m.extraction.get("output_language", "italiano"),
         )
-        return self.client.structured(
-            prompt, SubprocessPlan, model=self.m.models["taxonomy"], max_tokens=3000
-        )
+        try:
+            return self.client.structured(
+                prompt, SubprocessPlan, model=self.m.models["taxonomy"], max_tokens=4000
+            )
+        except Exception:  # without a plan the activities stay directly under the process
+            log.warning("group_subprocesses failed, no sub-processes proposed", exc_info=True)
+            return SubprocessPlan(groups=[])

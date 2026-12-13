@@ -70,3 +70,23 @@ def test_meta_schema_is_accepted():
         )
     ).structured("prompt", SkillMeta, model="claude-haiku-5-5")
     assert result.title == "T"
+
+
+def test_truncated_answer_is_retried_with_twice_the_budget():
+    """An answer cut by max_tokens is invalid JSON (seen on SOP-FIN-001): one retry with a larger budget."""
+    budgets: list[int] = []
+
+    def handler(request):
+        budgets.append(json.loads(request.content)["max_tokens"])
+        if len(budgets) == 1:
+            reply = _reply({})
+            body = json.loads(reply.content)
+            body["content"][0]["text"] = '{"title":"Gestire l\'acq'
+            body["stop_reason"] = "max_tokens"
+            return httpx2.Response(200, json=body)
+        return _reply(
+            {"title": "T", "trigger_description": "Usa questa skill quando...", "trigger_tests": []}
+        )
+
+    result = _client(handler).structured("prompt", SkillMeta, model="claude-haiku-5-5", max_tokens=1000)
+    assert result.title == "T" and budgets == [1000, 2000]

@@ -6,6 +6,7 @@
 4. Skill type from content; granularity warnings from the methodology.
 """
 
+import logging
 import re
 import unicodedata
 from collections import Counter
@@ -182,6 +183,8 @@ def _warnings(elements: list[DraftElement], m: Methodology) -> list[str]:
         warnings.append(f"{len(actors)} ruoli nella procedura: valutare la divisione")
     return warnings
 
+
+log = logging.getLogger(__name__)
 
 PROCESS_ACTIVITY = "__process__"  # activity name passed to meta writers for the composite skill
 
@@ -416,7 +419,11 @@ def llm_meta_writer(client: LLMClient, methodology: Methodology) -> MetaWriter:
             process=process,
             elements="\n".join(f"- [{e.section.value}] {e.text}" for e in elements[:40]),
         )
-        return client.structured(prompt, SkillMeta, model=methodology.models["naming"], max_tokens=1000)
+        try:
+            return client.structured(prompt, SkillMeta, model=methodology.models["naming"], max_tokens=2000)
+        except Exception:  # naming is cosmetic: a failed call must not lose the whole document
+            log.warning("write_trigger failed for %r, default meta used", activity, exc_info=True)
+            return _default_meta(activity, process, elements)
 
     return write
 
