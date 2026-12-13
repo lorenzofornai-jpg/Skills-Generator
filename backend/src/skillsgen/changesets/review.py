@@ -218,7 +218,7 @@ def decide(
     operation_ids: list[UUID] | None = None,
     only_risk: Risk | None = None,
 ) -> int:
-    """Set the decision on pending (not yet applied) operations; returns how many changed."""
+    """Set the decision on not yet applied operations: named ones, or in bulk the still pending ones."""
     if decision not in (Decision.APPROVED, Decision.REJECTED, Decision.PENDING):
         raise ReviewError("Decision must be approved, rejected or pending")
     cs = session.get(Changeset, cs_id)
@@ -230,6 +230,8 @@ def decide(
             continue
         if operation_ids is not None and op.id not in operation_ids:
             continue
+        if operation_ids is None and op.decision is not Decision.PENDING:
+            continue  # a bulk action ("approve low risk", "approve group") never overrides a decision taken
         if only_risk is not None and op.risk is not only_risk:
             continue
         op.decision = decision

@@ -52,7 +52,12 @@ def test_initial_changeset_creates_nodes_skills_elements(methodology):
     assert cs.count(OpType.CREATE_SKILL) == 2
     assert cs.count(OpType.ADD_ELEMENT) == sum(len(s.elements) for s in comp.skills)
     rules = [o for o in cs.operations if o.op_type is OpType.ADD_ELEMENT and o.payload["kind"] == "threshold"]
-    assert rules and all(o.risk is Risk.HIGH for o in rules)
+    assert rules
+    # thresholds are high risk only when the extraction is unsure; nodes for processes always are
+    assert all((o.risk is Risk.HIGH) == (o.confidence < 0.75) for o in rules)
+    new_skills = [o for o in cs.operations if o.op_type is OpType.CREATE_SKILL]
+    assert all((o.risk is Risk.HIGH) == (o.rationale != "Nuova attività estratta") for o in new_skills)
+    assert [o.risk for o in cs.operations if o.op_type is OpType.CREATE_NODE] == [Risk.HIGH]
     assert [o.seq for o in cs.operations] == list(range(1, len(cs.operations) + 1))
 
 
