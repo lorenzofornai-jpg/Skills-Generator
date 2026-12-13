@@ -38,13 +38,22 @@ Le decisioni sono registrate in [`docs/adr/`](docs/adr/).
 
 ## Avvio rapido (sviluppo)
 
+**Con GitHub Codespaces** basta creare il codespace: `.devcontainer/` installa le dipendenze, compila il
+frontend e a ogni avvio accende Postgres e aggiorna lo schema. Poi:
+
+```bash
+cd backend && uvicorn skillsgen.api.main:app --host 0.0.0.0
+```
+
+In locale:
+
 ```bash
 cp .env.example .env
 docker compose -f deploy/docker-compose.yml up -d postgres minio keycloak
 
 cd backend
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev]"     # .docx, .pptx, .pdf inclusi; Docling (PDF scansionati) con ".[parsing]"
 alembic upgrade head
 uvicorn skillsgen.api.main:app --reload
 ```
