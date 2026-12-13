@@ -36,3 +36,11 @@ da ricavare dai documenti.
   skill composita non viene aggiornata automaticamente (nota in Revisione).
 - `process_context` (MCP) restituisce processo, sottoprocesso e fasi a partire dalla skill composita che
   richiama la skill, non più dalla posizione del nodo.
+
+## Revisione 1.4.1
+
+- Il prompt `classify_process` restituisce anche `process_name`, il nome di business del processo (senza
+  codice documento, versione, nome dell'azienda o trattini bassi). Se il modello non lo fornisce, il nome
+  si ricava dal titolo togliendo codice, versione e trattini bassi. Il nome pulito si confronta di nuovo
+  con i processi esistenti, così due documenti sullo stesso processo con titoli diversi convergono.
+- In revisione ogni sottoprocesso proposto mostra la sua descrizione e l'elenco delle attività raggruppate.

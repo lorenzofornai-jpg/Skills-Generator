@@ -10,6 +10,7 @@ that fits no group. Branches therefore close at different levels. Everything is 
 go through the review like any other operation.
 """
 
+import re
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -69,6 +70,16 @@ def _match_process(title: str, processes: list[ExistingProcess], threshold: int)
     return best[1] if best[0] >= threshold else None
 
 
+def clean_process_name(title: str, document_code: str) -> str:
+    """Fallback business name from a document title: no document code, version or underscores."""
+    name = title.replace("_", " ")
+    if document_code:
+        name = re.sub(re.escape(document_code), " ", name, flags=re.IGNORECASE)
+    name = re.sub(r"\b(rev|v)\.?\s*\d+(\.\d+)*\b", " ", name, flags=re.IGNORECASE)
+    name = re.sub(r"\s+", " ", name).strip(" -–—:·")
+    return name or title
+
+
 def _process_node(
     composition: Composition,
     existing: ExistingTaxonomy,
@@ -82,7 +93,7 @@ def _process_node(
         return node, hit, notes
     node = NodeDraft(
         ref=PROCESS_REF,
-        name=composition.process_title,
+        name=clean_process_name(composition.process_title, composition.document_code),
         description=f"Processo descritto in {composition.document_code}.",
     )
     if not existing.domains:
@@ -101,6 +112,12 @@ def _process_node(
             composition.process_title, composition.document_code, activities, existing.domains
         )
         domain = next(d for d in existing.domains if d.code == choice.domain_code)
+    if choice.process_name.strip():
+        node.name = choice.process_name.strip()
+        # another document may describe the same process under a different title
+        hit = _match_process(node.name, existing.processes, threshold)
+        if hit is not None:
+            return NodeDraft(ref=PROCESS_REF, name=hit.name, existing_id=hit.id), hit, notes
     node.parent_id = domain.id
     node.confidence = choice.confidence
     node.rationale = f"Dominio «{domain.name}»: {choice.rationale}"
@@ -123,6 +140,12 @@ def _valid_groups(
         seen.update(members)
         groups.append(g.model_copy(update={"skills": members, "existing_code": existing_code}))
     return SubprocessPlan(groups=groups)
+
+
+def _group_rationale(description: str, members: list[SkillDraft]) -> str:
+    titles = "; ".join(s.title for s in members)
+    head = description.strip().rstrip(".")
+    return f"{head}. Attività: {titles}." if head else f"Attività: {titles}."
 
 
 def _invoke(key: str, skill: SkillDraft) -> DraftElement:
@@ -233,7 +256,7 @@ def propose_taxonomy(
                     kind="subprocess",
                     parent_ref=PROCESS_REF,
                     description=group.description,
-                    rationale="Sottoprocesso proposto raggruppando attività collegate",
+                    rationale=_group_rationale(group.description, members),
                 )
             )
             sub = _subprocess_composite(f"skill:sp:{k}", group.name.strip(), members, write_meta)

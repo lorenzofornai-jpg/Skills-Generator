@@ -92,3 +92,31 @@ def test_answer_outside_the_domain_list_falls_back(methodology):
         _policy(methodology), methodology, ExistingTaxonomy(domains=DOMAINS), LLMPlanner(llm, methodology)
     )
     assert tax.nodes[0].parent_id in {d.id for d in DOMAINS} and tax.nodes[0].confidence == 0.3
+
+
+def test_process_gets_a_business_name_and_groups_list_their_activities(methodology):
+    m = _with_min(methodology, 2)
+    llm = FakeLLM(
+        {
+            "DomainChoice": DomainChoice(
+                domain_code="S", confidence=0.8, rationale="interni", process_name="Gestione acquisti"
+            ),
+            "SubprocessPlan": SubprocessPlan(
+                groups=[PlannedGroup(name="Gestire i fornitori", description="Albo fornitori", skills=[2, 3])]
+            ),
+        }
+    )
+    _, tax = propose_taxonomy(_policy(m), m, ExistingTaxonomy(domains=DOMAINS), LLMPlanner(llm, m))
+    process, sub = tax.nodes
+    assert process.name == "Gestione acquisti"
+    assert (
+        sub.rationale.startswith("Albo fornitori. Attività: ")
+        and "Qualificare nuovo fornitore" in sub.rationale
+    )
+
+
+def test_clean_process_name_drops_code_version_and_underscores():
+    from skillsgen.taxonomy.proposal import clean_process_name
+
+    assert clean_process_name("Nexora_SOP-FIN-001_Procure-to-Pay", "SOP-FIN-001") == "Nexora Procure-to-Pay"
+    assert clean_process_name("SOP-HR-002 rev1.0 Rimborso spese", "SOP-HR-002") == "Rimborso spese"

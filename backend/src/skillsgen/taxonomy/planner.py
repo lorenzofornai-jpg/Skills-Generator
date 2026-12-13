@@ -38,6 +38,7 @@ class DomainChoice(BaseModel):
     domain_code: str
     confidence: float = Field(ge=0, le=1)
     rationale: str
+    process_name: str = ""
 
 
 class PlannedGroup(BaseModel):

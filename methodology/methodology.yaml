@@ -1,6 +1,6 @@
 # Default methodology (seed of the MethodologyVersion registry).
 # Everything that depends on "current best practice" lives here, not in code. See docs/adr/0003.
-version: "1.4.0"
+version: "1.4.1"
 language: it
 
 skill:
