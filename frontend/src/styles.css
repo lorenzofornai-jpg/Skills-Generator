@@ -170,3 +170,9 @@ label.choice.selected { border-color: var(--accent); background: var(--accent-so
 .kind-domain { background: var(--accent); color: #fff; border-color: var(--accent); }
 .kind-process { background: var(--accent-soft); color: var(--accent); border-color: #c7dedb; }
 .tree .node.domain { font-weight: 600; }
+
+/* interface language, top right */
+.topbar { display: flex; justify-content: flex-end; margin: -12px 0 4px; }
+.lang-switch { display: inline-flex; border: 1px solid var(--line, #d9dedc); border-radius: 8px; overflow: hidden; }
+.lang-switch button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 12px; font-weight: 600; background: transparent; }
+.lang-switch button.on { background: #1e2a29; color: #fff; }

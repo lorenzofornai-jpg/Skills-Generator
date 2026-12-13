@@ -2,32 +2,48 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api";
-import { Badge, Empty, ErrorBox, Loading, PageHead, TYPE_LABELS, formatDate } from "../../ui";
+import { t } from "../../i18n";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Loading,
+  PageHead,
+  formatDate,
+  typeLabel,
+} from "../../ui";
 
 export function SkillsListPage() {
   const navigate = useNavigate();
   const [input, setInput] = useState("");
   const [q, setQ] = useState("");
   useEffect(() => {
-    const t = setTimeout(() => setQ(input.trim()), 300);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setQ(input.trim()), 300);
+    return () => clearTimeout(timer);
   }, [input]);
-  const list = useQuery({ queryKey: ["skills", { q }], queryFn: () => api.skills({ q }) });
+  const list = useQuery({
+    queryKey: ["skills", { q }],
+    queryFn: () => api.skills({ q }),
+  });
 
   return (
     <>
       <PageHead
         title="Skills"
-        subtitle="Ogni skill è legata a un nodo della tassonomia. Le modifiche manuali bloccano gli elementi modificati."
+        subtitle={t(
+          "Ogni skill è legata a un nodo della tassonomia. Le modifiche manuali bloccano gli elementi modificati.",
+        )}
         actions={
           <a className="btn" href="/api/skills/export.zip">
-            Esporta (Agent Skills .zip)
+            {t("Esporta (Agent Skills .zip)")}
           </a>
         }
       />
       <div className="panel">
         <input
-          placeholder="Cerca come farebbe un agente, es. «chi approva una richiesta da 60.000 euro»"
+          placeholder={t(
+            "Cerca come farebbe un agente, es. «chi approva una richiesta da 60.000 euro»",
+          )}
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
@@ -40,39 +56,55 @@ export function SkillsListPage() {
           <table>
             <thead>
               <tr>
-                <th>Codice</th>
+                <th>{t("Codice")}</th>
                 <th>Skill</th>
-                <th>Nodo</th>
-                <th>Tipo</th>
-                <th>Versione</th>
-                <th>Elementi</th>
-                <th>{q ? "Pertinenza" : "Aggiornata"}</th>
+                <th>{t("Nodo")}</th>
+                <th>{t("Tipo")}</th>
+                <th>{t("Versione")}</th>
+                <th>{t("Elementi")}</th>
+                <th>{q ? t("Pertinenza") : t("Aggiornata")}</th>
               </tr>
             </thead>
             <tbody>
               {list.data.map((s) => (
-                <tr key={s.code} className="clickable" onClick={() => navigate(`/skills/${s.code}`)}>
+                <tr
+                  key={s.code}
+                  className="clickable"
+                  onClick={() => navigate(`/skills/${s.code}`)}
+                >
                   <td>
                     <code>{s.code}</code>
                   </td>
                   <td>
-                    {s.title} {s.status !== "published" && <Badge value={s.status} />}
+                    {s.title}{" "}
+                    {s.status !== "published" && <Badge value={s.status} />}
                   </td>
                   <td className="small muted">{s.node_code}</td>
-                  <td className="small">{TYPE_LABELS[s.type] ?? s.type}</td>
+                  <td className="small">{typeLabel(s.type)}</td>
                   <td className="small">{s.version}</td>
                   <td className="small">
                     {s.elements}
-                    {s.locked_elements > 0 && <span className="muted"> · {s.locked_elements} bloccati</span>}
+                    {s.locked_elements > 0 && (
+                      <span className="muted">
+                        {" "}
+                        · {t("{n} bloccati", { n: s.locked_elements })}
+                      </span>
+                    )}
                   </td>
-                  <td className="small muted">{q ? s.score?.toFixed(2) : formatDate(s.updated_at)}</td>
+                  <td className="small muted">
+                    {q ? s.score?.toFixed(2) : formatDate(s.updated_at)}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : (
-        <Empty>{q ? "Nessuna skill pertinente." : "Nessuna skill: carica e approva un documento."}</Empty>
+        <Empty>
+          {q
+            ? t("Nessuna skill pertinente.")
+            : t("Nessuna skill: carica e approva un documento.")}
+        </Empty>
       )}
     </>
   );

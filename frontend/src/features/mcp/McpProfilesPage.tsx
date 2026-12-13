@@ -1,8 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, type McpProfile, type Platform, type ProfileInput, type Snippet } from "../../api";
-import { Badge, Empty, ErrorBox, Loading, Modal, PageHead, formatDate } from "../../ui";
+import {
+  api,
+  type McpProfile,
+  type Platform,
+  type ProfileInput,
+  type Snippet,
+} from "../../api";
+import { lang, t } from "../../i18n";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Loading,
+  Modal,
+  PageHead,
+  formatDate,
+} from "../../ui";
 
 export const PLATFORMS: { value: Platform; label: string }[] = [
   { value: "claude", label: "Claude.ai / Claude Desktop" },
@@ -13,25 +28,42 @@ export const PLATFORMS: { value: Platform; label: string }[] = [
   { value: "llama", label: "LLaMA / altri modelli" },
   { value: "other", label: "Altro client MCP" },
 ];
-const platformLabel = (p: string) => PLATFORMS.find((x) => x.value === p)?.label ?? p;
+const platformLabel = (p: string) => {
+  const label = PLATFORMS.find((x) => x.value === p)?.label;
+  return label ? t(label) : p;
+};
 
-function SnippetList({ snippets, apiKey }: { snippets: Snippet[]; apiKey: string | null }) {
+function SnippetList({
+  snippets,
+  apiKey,
+}: {
+  snippets: Snippet[];
+  apiKey: string | null;
+}) {
   const [active, setActive] = useState(0);
   const s = snippets[active];
   if (!s) return null;
-  const content = apiKey ? s.content.replaceAll("{{API_KEY}}", apiKey) : s.content.replaceAll("{{API_KEY}}", "<LA_TUA_CHIAVE>");
+  const content = apiKey
+    ? s.content.replaceAll("{{API_KEY}}", apiKey)
+    : s.content.replaceAll("{{API_KEY}}", t("<LA_TUA_CHIAVE>"));
   return (
     <div>
       <div className="tabs">
         {snippets.map((sn, i) => (
-          <button key={sn.target} className={i === active ? "active" : ""} onClick={() => setActive(i)}>
+          <button
+            key={sn.target}
+            className={i === active ? "active" : ""}
+            onClick={() => setActive(i)}
+          >
             {sn.title.split(" — ")[0]}
           </button>
         ))}
       </div>
       <div className="row" style={{ marginBottom: 6 }}>
         <b className="grow">{s.title}</b>
-        <button onClick={() => navigator.clipboard?.writeText(content)}>Copia</button>
+        <button onClick={() => navigator.clipboard?.writeText(content)}>
+          {t("Copia")}
+        </button>
       </div>
       <pre className="md">{content}</pre>
       <p className="small muted">{s.notes}</p>
@@ -53,77 +85,125 @@ function ProfileForm({
   lockAuth?: boolean;
 }) {
   const [form, setForm] = useState<ProfileInput>(initial);
-  const [customTools, setCustomTools] = useState(initial.enabled_tools.length > 0);
-  const tools = useQuery({ queryKey: ["mcp-tools"], queryFn: api.mcpTools, staleTime: Infinity });
-  const defaults = useQuery({ queryKey: ["mcp-defaults"], queryFn: api.mcpDefaults, staleTime: Infinity });
+  const [customTools, setCustomTools] = useState(
+    initial.enabled_tools.length > 0,
+  );
+  const tools = useQuery({
+    queryKey: ["mcp-tools"],
+    queryFn: api.mcpTools,
+    staleTime: Infinity,
+  });
+  const defaults = useQuery({
+    queryKey: ["mcp-defaults"],
+    queryFn: api.mcpDefaults,
+    staleTime: Infinity,
+  });
   const taxonomy = useQuery({ queryKey: ["taxonomy"], queryFn: api.taxonomy });
-  const platformTools = defaults.data?.[form.platform] ?? defaults.data?.default ?? [];
-  const set = <K extends keyof ProfileInput>(k: K, v: ProfileInput[K]) => setForm({ ...form, [k]: v });
-  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const platformTools =
+    defaults.data?.[form.platform] ?? defaults.data?.default ?? [];
+  const set = <K extends keyof ProfileInput>(k: K, v: ProfileInput[K]) =>
+    setForm({ ...form, [k]: v });
+  const toggle = (list: string[], v: string) =>
+    list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
   const branches = (taxonomy.data ?? []).filter((n) => n.depth <= 2);
 
   return (
     <div>
       <div className="grid2">
         <label>
-          <span className="small muted">Nome</span>
-          <input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="es. Agente acquisti n8n" />
+          <span className="small muted">{t("Nome")}</span>
+          <input
+            value={form.name}
+            onChange={(e) => set("name", e.target.value)}
+            placeholder={t("es. Agente acquisti n8n")}
+          />
         </label>
         <label>
-          <span className="small muted">Piattaforma</span>
-          <select value={form.platform} onChange={(e) => set("platform", e.target.value as Platform)}>
+          <span className="small muted">{t("Piattaforma")}</span>
+          <select
+            value={form.platform}
+            onChange={(e) => set("platform", e.target.value as Platform)}
+          >
             {PLATFORMS.map((p) => (
               <option key={p.value} value={p.value}>
-                {p.label}
+                {t(p.label)}
               </option>
             ))}
           </select>
         </label>
       </div>
       <label>
-        <span className="small muted">Descrizione</span>
-        <input value={form.description ?? ""} onChange={(e) => set("description", e.target.value)} />
+        <span className="small muted">{t("Descrizione")}</span>
+        <input
+          value={form.description ?? ""}
+          onChange={(e) => set("description", e.target.value)}
+        />
       </label>
       {!lockAuth && (
         <div className="grid2">
           <label>
-            <span className="small muted">Autenticazione</span>
-            <select value={form.auth_type} onChange={(e) => set("auth_type", e.target.value as ProfileInput["auth_type"])}>
-              <option value="api_key">Chiave API (Bearer)</option>
-              <option value="oauth">OAuth 2.1 (identity provider aziendale)</option>
+            <span className="small muted">{t("Autenticazione")}</span>
+            <select
+              value={form.auth_type}
+              onChange={(e) =>
+                set("auth_type", e.target.value as ProfileInput["auth_type"])
+              }
+            >
+              <option value="api_key">{t("Chiave API (Bearer)")}</option>
+              <option value="oauth">
+                {t("OAuth 2.1 (identity provider aziendale)")}
+              </option>
             </select>
           </label>
           {form.auth_type === "oauth" && (
             <label>
-              <span className="small muted">Client id registrato nell'identity provider</span>
-              <input value={form.oauth_client_id ?? ""} onChange={(e) => set("oauth_client_id", e.target.value)} />
+              <span className="small muted">
+                {t("Client id registrato nell'identity provider")}
+              </span>
+              <input
+                value={form.oauth_client_id ?? ""}
+                onChange={(e) => set("oauth_client_id", e.target.value)}
+              />
             </label>
           )}
         </div>
       )}
-      {form.platform === "claude" && form.auth_type === "api_key" && !lockAuth && (
-        <div className="alert warn small">
-          I connettori personalizzati di Claude.ai si collegano con OAuth: per Claude.ai scegli OAuth. La chiave API va
-          bene per Claude Code, n8n, Copilot Studio e host LLaMA.
-        </div>
-      )}
+      {form.platform === "claude" &&
+        form.auth_type === "api_key" &&
+        !lockAuth && (
+          <div className="alert warn small">
+            {t(
+              "I connettori personalizzati di Claude.ai si collegano con OAuth: per Claude.ai scegli OAuth. La chiave API va bene per Claude Code, n8n, Copilot Studio e host LLaMA.",
+            )}
+          </div>
+        )}
 
-      <h3 style={{ marginTop: 12 }}>Perimetro</h3>
-      <p className="small muted">Rami della tassonomia visibili all'agente. Nessuna selezione = tutta la tassonomia.</p>
+      <h3 style={{ marginTop: 12 }}>{t("Perimetro")}</h3>
+      <p className="small muted">
+        {t(
+          "Rami della tassonomia visibili all'agente. Nessuna selezione = tutta la tassonomia.",
+        )}
+      </p>
       <div className="checks">
         {branches.map((n) => (
-          <label key={n.code} className="check" style={{ paddingLeft: (n.depth - 1) * 16 }}>
+          <label
+            key={n.code}
+            className="check"
+            style={{ paddingLeft: (n.depth - 1) * 16 }}
+          >
             <input
               type="checkbox"
               checked={form.scope_node_codes.includes(n.code)}
-              onChange={() => set("scope_node_codes", toggle(form.scope_node_codes, n.code))}
+              onChange={() =>
+                set("scope_node_codes", toggle(form.scope_node_codes, n.code))
+              }
             />
             <code>{n.code}</code> {n.name}
           </label>
         ))}
       </div>
 
-      <h3 style={{ marginTop: 12 }}>Tool</h3>
+      <h3 style={{ marginTop: 12 }}>{t("Tool")}</h3>
       <label className="check">
         <input
           type="checkbox"
@@ -133,38 +213,55 @@ function ProfileForm({
             set("enabled_tools", customTools ? [] : platformTools);
           }}
         />
-        Usa i tool predefiniti per {platformLabel(form.platform)} ({platformTools.length})
+        {t("Usa i tool predefiniti per {platform} ({n})", {
+          platform: platformLabel(form.platform),
+          n: platformTools.length,
+        })}
       </label>
       <div className="checks">
         {(tools.data ?? [])
-          .filter((t) => t.name !== "propose_skill_change")
-          .map((t) => {
-            const on = customTools ? form.enabled_tools.includes(t.name) : platformTools.includes(t.name);
+          .filter((tool) => tool.name !== "propose_skill_change")
+          .map((tool) => {
+            const on = customTools
+              ? form.enabled_tools.includes(tool.name)
+              : platformTools.includes(tool.name);
             return (
-              <label key={t.name} className="check" title={t.description}>
+              <label key={tool.name} className="check" title={tool.description}>
                 <input
                   type="checkbox"
                   disabled={!customTools}
                   checked={on}
-                  onChange={() => set("enabled_tools", toggle(form.enabled_tools, t.name))}
+                  onChange={() =>
+                    set("enabled_tools", toggle(form.enabled_tools, tool.name))
+                  }
                 />
-                <code>{t.name}</code>
+                <code>{tool.name}</code>
               </label>
             );
           })}
       </div>
 
-      <h3 style={{ marginTop: 12 }}>Permessi</h3>
+      <h3 style={{ marginTop: 12 }}>{t("Permessi")}</h3>
       <label className="check">
-        <input type="checkbox" checked={form.allow_proposals} onChange={(e) => set("allow_proposals", e.target.checked)} />
-        L'agente può proporre modifiche (entrano in Revisione, mai pubblicate direttamente)
+        <input
+          type="checkbox"
+          checked={form.allow_proposals}
+          onChange={(e) => set("allow_proposals", e.target.checked)}
+        />
+        {t(
+          "L'agente può proporre modifiche (entrano in Revisione, mai pubblicate direttamente)",
+        )}
       </label>
       <label className="check">
-        <input type="checkbox" checked={form.include_drafts} onChange={(e) => set("include_drafts", e.target.checked)} />
-        Includi le skills in bozza
+        <input
+          type="checkbox"
+          checked={form.include_drafts}
+          onChange={(e) => set("include_drafts", e.target.checked)}
+        />
+        {t("Includi le skills in bozza")}
       </label>
       <label style={{ maxWidth: 240 }}>
-        <span className="small muted">Limite richieste al minuto</span>
+        <span className="small muted">{t("Limite richieste al minuto")}</span>
         <input
           type="number"
           min={1}
@@ -174,8 +271,17 @@ function ProfileForm({
       </label>
       <button
         className="primary"
-        disabled={!form.name.trim() || submitting || (form.auth_type === "oauth" && !form.oauth_client_id)}
-        onClick={() => onSubmit({ ...form, enabled_tools: customTools ? form.enabled_tools : [] })}
+        disabled={
+          !form.name.trim() ||
+          submitting ||
+          (form.auth_type === "oauth" && !form.oauth_client_id)
+        }
+        onClick={() =>
+          onSubmit({
+            ...form,
+            enabled_tools: customTools ? form.enabled_tools : [],
+          })
+        }
       >
         {submitLabel}
       </button>
@@ -196,26 +302,43 @@ const EMPTY: ProfileInput = {
   rate_limit_per_min: 120,
 };
 
-function KeyReveal({ profile, apiKey, onClose }: { profile: McpProfile; apiKey: string | null; onClose: () => void }) {
-  const snippets = useQuery({ queryKey: ["snippets", profile.id], queryFn: () => api.snippets(profile.id) });
+function KeyReveal({
+  profile,
+  apiKey,
+  onClose,
+}: {
+  profile: McpProfile;
+  apiKey: string | null;
+  onClose: () => void;
+}) {
+  const snippets = useQuery({
+    queryKey: ["snippets", profile.id, lang()],
+    queryFn: () => api.snippets(profile.id),
+  });
   return (
     <Modal onClose={onClose}>
       <div className="panel-head">
-        <h2>Profilo «{profile.name}» pronto</h2>
-        <button onClick={onClose}>Chiudi</button>
+        <h2>{t("Profilo «{name}» pronto", { name: profile.name })}</h2>
+        <button onClick={onClose}>{t("Chiudi")}</button>
       </div>
       {apiKey && (
         <div className="alert warn">
-          <b>Copia la chiave ora: non verrà più mostrata.</b>
+          <b>{t("Copia la chiave ora: non verrà più mostrata.")}</b>
           <div className="row" style={{ marginTop: 6 }}>
             <code className="grow" style={{ fontSize: 13 }}>
               {apiKey}
             </code>
-            <button onClick={() => navigator.clipboard?.writeText(apiKey)}>Copia</button>
+            <button onClick={() => navigator.clipboard?.writeText(apiKey)}>
+              {t("Copia")}
+            </button>
           </div>
         </div>
       )}
-      {snippets.data ? <SnippetList snippets={snippets.data} apiKey={apiKey} /> : <Loading />}
+      {snippets.data ? (
+        <SnippetList snippets={snippets.data} apiKey={apiKey} />
+      ) : (
+        <Loading />
+      )}
     </Modal>
   );
 }
@@ -224,7 +347,10 @@ export function McpProfilesPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState<{ profile: McpProfile; api_key: string | null } | null>(null);
+  const [created, setCreated] = useState<{
+    profile: McpProfile;
+    api_key: string | null;
+  } | null>(null);
   const list = useQuery({ queryKey: ["mcp-profiles"], queryFn: api.profiles });
   const create = useMutation({
     mutationFn: api.createProfile,
@@ -238,17 +364,24 @@ export function McpProfilesPage() {
   return (
     <>
       <PageHead
-        title="Profili MCP"
-        subtitle="Ogni profilo collega una piattaforma di agenti: credenziale, perimetro della tassonomia, tool e permessi."
+        title={t("Profili MCP")}
+        subtitle={t(
+          "Ogni profilo collega una piattaforma di agenti: credenziale, perimetro della tassonomia, tool e permessi.",
+        )}
         actions={
           <button className="primary" onClick={() => setCreating(!creating)}>
-            {creating ? "Annulla" : "Nuovo profilo"}
+            {creating ? t("Annulla") : t("Nuovo profilo")}
           </button>
         }
       />
       {creating && (
         <div className="panel">
-          <ProfileForm initial={EMPTY} onSubmit={(p) => create.mutate(p)} submitting={create.isPending} submitLabel="Crea profilo" />
+          <ProfileForm
+            initial={EMPTY}
+            onSubmit={(p) => create.mutate(p)}
+            submitting={create.isPending}
+            submitLabel={t("Crea profilo")}
+          />
           <ErrorBox error={create.error} />
         </div>
       )}
@@ -260,39 +393,72 @@ export function McpProfilesPage() {
           <table>
             <thead>
               <tr>
-                <th>Profilo</th>
-                <th>Piattaforma</th>
-                <th>Accesso</th>
-                <th>Perimetro</th>
-                <th>Tool</th>
-                <th>Chiamate 7 gg</th>
-                <th>Senza risultato</th>
+                <th>{t("Profilo")}</th>
+                <th>{t("Piattaforma")}</th>
+                <th>{t("Accesso")}</th>
+                <th>{t("Perimetro")}</th>
+                <th>{t("Tool")}</th>
+                <th>{t("Chiamate 7 gg")}</th>
+                <th>{t("Senza risultato")}</th>
               </tr>
             </thead>
             <tbody>
               {list.data.map((p) => (
-                <tr key={p.id} className="clickable" onClick={() => navigate(`/mcp-profiles/${p.id}`)}>
+                <tr
+                  key={p.id}
+                  className="clickable"
+                  onClick={() => navigate(`/mcp-profiles/${p.id}`)}
+                >
                   <td>
-                    {p.name} {!p.active && <Badge value="rejected" label="disattivato" />}
-                    {p.allow_proposals && <Badge value="pending" label="proposte" />}
+                    {p.name}{" "}
+                    {!p.active && (
+                      <Badge value="rejected" label={t("disattivato")} />
+                    )}
+                    {p.allow_proposals && (
+                      <Badge value="pending" label={t("proposte")} />
+                    )}
                   </td>
                   <td className="small">{platformLabel(p.platform)}</td>
                   <td className="small">
-                    {p.auth_type === "oauth" ? `OAuth · ${p.oauth_client_id}` : <code>{p.key_prefix}…</code>}
+                    {p.auth_type === "oauth" ? (
+                      `OAuth · ${p.oauth_client_id}`
+                    ) : (
+                      <code>{p.key_prefix}…</code>
+                    )}
                   </td>
-                  <td className="small">{p.scope_node_codes.length ? p.scope_node_codes.join(", ") : "tutto"}</td>
+                  <td className="small">
+                    {p.scope_node_codes.length
+                      ? p.scope_node_codes.join(", ")
+                      : t("tutto")}
+                  </td>
                   <td className="small">{p.enabled_tools.length}</td>
                   <td>{p.calls_7d}</td>
-                  <td>{p.no_match_7d > 0 ? <Badge value="high" label={String(p.no_match_7d)} /> : "—"}</td>
+                  <td>
+                    {p.no_match_7d > 0 ? (
+                      <Badge value="high" label={String(p.no_match_7d)} />
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : (
-        <Empty>Nessun profilo: creane uno per collegare Claude, ChatGPT, Copilot Studio, n8n o LLaMA.</Empty>
+        <Empty>
+          {t(
+            "Nessun profilo: creane uno per collegare Claude, ChatGPT, Copilot Studio, n8n o LLaMA.",
+          )}
+        </Empty>
       )}
-      {created && <KeyReveal profile={created.profile} apiKey={created.api_key} onClose={() => setCreated(null)} />}
+      {created && (
+        <KeyReveal
+          profile={created.profile}
+          apiKey={created.api_key}
+          onClose={() => setCreated(null)}
+        />
+      )}
     </>
   );
 }
@@ -304,17 +470,29 @@ export function McpProfileDetailPage() {
   const [editing, setEditing] = useState(false);
   const list = useQuery({ queryKey: ["mcp-profiles"], queryFn: api.profiles });
   const profile = list.data?.find((p) => p.id === id);
-  const usage = useQuery({ queryKey: ["usage", id], queryFn: () => api.usage(id), enabled: !!profile });
-  const snippets = useQuery({ queryKey: ["snippets", id], queryFn: () => api.snippets(id), enabled: !!profile });
+  const usage = useQuery({
+    queryKey: ["usage", id],
+    queryFn: () => api.usage(id),
+    enabled: !!profile,
+  });
+  const snippets = useQuery({
+    queryKey: ["snippets", id, lang()],
+    queryFn: () => api.snippets(id),
+    enabled: !!profile,
+  });
   const refresh = () => qc.invalidateQueries({ queryKey: ["mcp-profiles"] });
   const patch = useMutation({
-    mutationFn: (body: Partial<ProfileInput> & { active?: boolean }) => api.patchProfile(id, body),
+    mutationFn: (body: Partial<ProfileInput> & { active?: boolean }) =>
+      api.patchProfile(id, body),
     onSuccess: () => {
       setEditing(false);
       refresh();
     },
   });
-  const rotate = useMutation({ mutationFn: () => api.rotateKey(id), onSuccess: (r) => (setRevealed(r.api_key), refresh()) });
+  const rotate = useMutation({
+    mutationFn: () => api.rotateKey(id),
+    onSuccess: (r) => (setRevealed(r.api_key), refresh()),
+  });
   const initial = useMemo<ProfileInput | null>(
     () =>
       profile
@@ -325,7 +503,11 @@ export function McpProfileDetailPage() {
             auth_type: profile.auth_type,
             oauth_client_id: profile.oauth_client_id,
             scope_node_codes: profile.scope_node_codes,
-            enabled_tools: profile.custom_tools ? profile.enabled_tools.filter((t) => t !== "propose_skill_change") : [],
+            enabled_tools: profile.custom_tools
+              ? profile.enabled_tools.filter(
+                  (tool) => tool !== "propose_skill_change",
+                )
+              : [],
             include_drafts: profile.include_drafts,
             allow_proposals: profile.allow_proposals,
             rate_limit_per_min: profile.rate_limit_per_min,
@@ -336,7 +518,8 @@ export function McpProfileDetailPage() {
   useEffect(() => setRevealed(null), [id]);
 
   if (list.isLoading) return <Loading />;
-  if (!profile || !initial) return <ErrorBox error="Profilo non trovato" />;
+  if (!profile || !initial)
+    return <ErrorBox error={t("Profilo non trovato")} />;
   const u = usage.data;
 
   return (
@@ -345,69 +528,104 @@ export function McpProfileDetailPage() {
         title={profile.name}
         subtitle={
           <>
-            <Link to="/mcp-profiles">← Profili MCP</Link> · {platformLabel(profile.platform)} ·{" "}
-            {profile.auth_type === "oauth" ? `OAuth (${profile.oauth_client_id})` : <code>{profile.key_prefix}…</code>} ·{" "}
-            {profile.active ? <Badge value="published" label="attivo" /> : <Badge value="rejected" label="disattivato" />}
+            <Link to="/mcp-profiles">← {t("Profili MCP")}</Link> ·{" "}
+            {platformLabel(profile.platform)} ·{" "}
+            {profile.auth_type === "oauth" ? (
+              `OAuth (${profile.oauth_client_id})`
+            ) : (
+              <code>{profile.key_prefix}…</code>
+            )}{" "}
+            ·{" "}
+            {profile.active ? (
+              <Badge value="published" label={t("attivo")} />
+            ) : (
+              <Badge value="rejected" label={t("disattivato")} />
+            )}
           </>
         }
         actions={
           <>
-            <button onClick={() => setEditing(!editing)}>{editing ? "Annulla" : "Modifica"}</button>
+            <button onClick={() => setEditing(!editing)}>
+              {editing ? t("Annulla") : t("Modifica")}
+            </button>
             {profile.auth_type === "api_key" && (
               <button
                 disabled={rotate.isPending}
-                onClick={() => confirm("La chiave attuale smetterà di funzionare subito. Continuare?") && rotate.mutate()}
+                onClick={() =>
+                  confirm(
+                    t(
+                      "La chiave attuale smetterà di funzionare subito. Continuare?",
+                    ),
+                  ) && rotate.mutate()
+                }
               >
-                Rigenera chiave
+                {t("Rigenera chiave")}
               </button>
             )}
             <button
               className={profile.active ? "danger" : ""}
               onClick={() =>
                 profile.active
-                  ? confirm("Disattivare il profilo? Le sue credenziali verranno revocate.") && patch.mutate({ active: false })
+                  ? confirm(
+                      t(
+                        "Disattivare il profilo? Le sue credenziali verranno revocate.",
+                      ),
+                    ) && patch.mutate({ active: false })
                   : patch.mutate({ active: true })
               }
             >
-              {profile.active ? "Disattiva" : "Riattiva"}
+              {profile.active ? t("Disattiva") : t("Riattiva")}
             </button>
           </>
         }
       />
       <ErrorBox error={patch.error || rotate.error} />
       {!profile.active && profile.auth_type === "api_key" && (
-        <div className="alert warn">Profilo disattivato: per riattivarlo con una nuova chiave usa «Rigenera chiave».</div>
+        <div className="alert warn">
+          {t(
+            "Profilo disattivato: per riattivarlo con una nuova chiave usa «Rigenera chiave».",
+          )}
+        </div>
       )}
       {revealed && (
         <div className="alert warn">
-          <b>Nuova chiave (mostrata solo ora):</b> <code>{revealed}</code>{" "}
-          <button onClick={() => navigator.clipboard?.writeText(revealed)}>Copia</button>
+          <b>{t("Nuova chiave (mostrata solo ora):")}</b>{" "}
+          <code>{revealed}</code>{" "}
+          <button onClick={() => navigator.clipboard?.writeText(revealed)}>
+            {t("Copia")}
+          </button>
         </div>
       )}
       {editing && (
         <div className="panel">
-          <ProfileForm initial={initial} lockAuth onSubmit={(p) => patch.mutate(p)} submitting={patch.isPending} submitLabel="Salva" />
+          <ProfileForm
+            initial={initial}
+            lockAuth
+            onSubmit={(p) => patch.mutate(p)}
+            submitting={patch.isPending}
+            submitLabel={t("Salva")}
+          />
         </div>
       )}
 
       <div className="grid2">
         <div className="panel">
-          <h2>Utilizzo (30 giorni)</h2>
+          <h2>{t("Utilizzo (30 giorni)")}</h2>
           {u ? (
             <>
               <div className="stats" style={{ margin: "10px 0" }}>
                 <div className="stat">
                   <b>{u.calls}</b>
-                  <span>chiamate</span>
+                  <span>{t("chiamate")}</span>
                 </div>
                 <div className="stat">
                   <b>{u.no_match_queries.reduce((a, g) => a + g.count, 0)}</b>
-                  <span>senza risultato</span>
+                  <span>{t("senza risultato")}</span>
                 </div>
                 {Object.entries(u.outcomes).map(([k, v]) => (
                   <div className="stat" key={k}>
                     <b>{v}</b>
-                    <span>esiti {k}</span>
+                    <span>{t("esiti {k}", { k })}</span>
                   </div>
                 ))}
               </div>
@@ -427,10 +645,11 @@ export function McpProfileDetailPage() {
               </table>
               {u.top_skills.length > 0 && (
                 <>
-                  <h3 style={{ marginTop: 12 }}>Skills consultate</h3>
+                  <h3 style={{ marginTop: 12 }}>{t("Skills consultate")}</h3>
                   {u.top_skills.map(([label, n]) => (
                     <div key={label} className="small">
-                      <Link to={`/skills/${label.split(" ")[0]}`}>{label}</Link> · {n}
+                      <Link to={`/skills/${label.split(" ")[0]}`}>{label}</Link>{" "}
+                      · {n}
                     </div>
                   ))}
                 </>
@@ -441,16 +660,20 @@ export function McpProfileDetailPage() {
           )}
         </div>
         <div className="panel">
-          <h2>Lacune di copertura</h2>
+          <h2>{t("Lacune di copertura")}</h2>
           <p className="small muted">
-            Richieste degli agenti senza una skill pertinente: indicano documenti da caricare o skills da completare.
+            {t(
+              "Richieste degli agenti senza una skill pertinente: indicano documenti da caricare o skills da completare.",
+            )}
           </p>
           {u?.no_match_queries.length ? (
             <table>
               <tbody>
                 {u.no_match_queries.map((g) => (
                   <tr key={g.query}>
-                    <td>{g.query || <span className="muted">(vuota)</span>}</td>
+                    <td>
+                      {g.query || <span className="muted">{t("(vuota)")}</span>}
+                    </td>
                     <td className="small">{g.count}×</td>
                     <td className="small muted">{formatDate(g.last)}</td>
                   </tr>
@@ -458,22 +681,25 @@ export function McpProfileDetailPage() {
               </tbody>
             </table>
           ) : (
-            <Empty>Nessuna lacuna rilevata.</Empty>
+            <Empty>{t("Nessuna lacuna rilevata.")}</Empty>
           )}
         </div>
       </div>
 
       <div className="panel">
-        <h2>Collegamento</h2>
+        <h2>{t("Collegamento")}</h2>
         <p className="small muted">
-          La chiave non è memorizzata: nei comandi compare come &lt;LA_TUA_CHIAVE&gt;. Le interfacce delle piattaforme
-          cambiano spesso: verifica i passaggi nella loro documentazione.
+          {t(
+            "La chiave non è memorizzata: nei comandi compare come <LA_TUA_CHIAVE>. Le interfacce delle piattaforme cambiano spesso: verifica i passaggi nella loro documentazione.",
+          )}
         </p>
-        {snippets.data && <SnippetList snippets={snippets.data} apiKey={revealed} />}
+        {snippets.data && (
+          <SnippetList snippets={snippets.data} apiKey={revealed} />
+        )}
       </div>
 
       <div className="panel">
-        <h2>Chiamate recenti</h2>
+        <h2>{t("Chiamate recenti")}</h2>
         {u?.recent.length ? (
           <table>
             <tbody>
@@ -481,16 +707,21 @@ export function McpProfileDetailPage() {
                 <tr key={i}>
                   <td className="small">{formatDate(r.at)}</td>
                   <td>
-                    <code>{r.tool}</code> {r.no_match && <Badge value="high" label="nessun risultato" />}
+                    <code>{r.tool}</code>{" "}
+                    {r.no_match && (
+                      <Badge value="high" label={t("nessun risultato")} />
+                    )}
                   </td>
-                  <td className="small muted">{JSON.stringify(r.arguments).slice(0, 120)}</td>
+                  <td className="small muted">
+                    {JSON.stringify(r.arguments).slice(0, 120)}
+                  </td>
                   <td className="small">{r.ms} ms</td>
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <Empty>Nessuna chiamata.</Empty>
+          <Empty>{t("Nessuna chiamata.")}</Empty>
         )}
       </div>
     </>

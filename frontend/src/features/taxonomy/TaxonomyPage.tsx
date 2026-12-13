@@ -1,8 +1,14 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api, type DomainInput, type NodeKind, type TaxonomyNode } from "../../api";
-import { Badge, Empty, ErrorBox, Loading, PageHead, TYPE_LABELS } from "../../ui";
+import {
+  api,
+  type DomainInput,
+  type NodeKind,
+  type TaxonomyNode,
+} from "../../api";
+import { t } from "../../i18n";
+import { Badge, Empty, ErrorBox, Loading, PageHead, typeLabel } from "../../ui";
 
 const KIND_LABELS: Record<NodeKind, string> = {
   domain: "Dominio",
@@ -15,29 +21,58 @@ interface TreeNode extends TaxonomyNode {
 }
 
 function buildTree(nodes: TaxonomyNode[]): TreeNode[] {
-  const byCode = new Map<string, TreeNode>(nodes.map((n) => [n.code, { ...n, children: [] }]));
+  const byCode = new Map<string, TreeNode>(
+    nodes.map((n) => [n.code, { ...n, children: [] }]),
+  );
   const roots: TreeNode[] = [];
   for (const n of byCode.values()) {
     const parent = n.parent_code ? byCode.get(n.parent_code) : undefined;
     (parent ? parent.children : roots).push(n);
   }
   // domains first, in the order the user created them
-  return roots.sort((a, b) => Number(b.kind === "domain") - Number(a.kind === "domain"));
+  return roots.sort(
+    (a, b) => Number(b.kind === "domain") - Number(a.kind === "domain"),
+  );
 }
 
-function Branch({ nodes, selected, onSelect }: { nodes: TreeNode[]; selected: string | null; onSelect: (c: string) => void }) {
+function Branch({
+  nodes,
+  selected,
+  onSelect,
+}: {
+  nodes: TreeNode[];
+  selected: string | null;
+  onSelect: (c: string) => void;
+}) {
   return (
     <ul>
       {nodes.map((n) => (
         <li key={n.code}>
-          <div className={`node ${n.kind} ${selected === n.code ? "selected" : ""}`} onClick={() => onSelect(n.code)}>
+          <div
+            className={`node ${n.kind} ${selected === n.code ? "selected" : ""}`}
+            onClick={() => onSelect(n.code)}
+          >
             <span className="code">{n.code}</span>
             <span className="grow">{n.name}</span>
-            <span className={`kind kind-${n.kind}`}>{KIND_LABELS[n.kind]}</span>
-            {n.locked_fields.includes("name") && <Badge value="locked" label="nome bloccato" />}
-            {n.skills > 0 && <span className="small muted">{n.skills} skill</span>}
+            <span className={`kind kind-${n.kind}`}>
+              {t(KIND_LABELS[n.kind])}
+            </span>
+            {n.locked_fields.includes("name") && (
+              <Badge value="locked" label={t("nome bloccato")} />
+            )}
+            {n.skills > 0 && (
+              <span className="small muted">
+                {t("{n} skill", { n: n.skills })}
+              </span>
+            )}
           </div>
-          {n.children.length > 0 && <Branch nodes={n.children} selected={selected} onSelect={onSelect} />}
+          {n.children.length > 0 && (
+            <Branch
+              nodes={n.children}
+              selected={selected}
+              onSelect={onSelect}
+            />
+          )}
         </li>
       ))}
     </ul>
@@ -55,8 +90,15 @@ function useInvalidate() {
 /** Level 1 belongs to the user: offered as the methodology's three standard domains, editable later. */
 function DomainSetup() {
   const invalidate = useInvalidate();
-  const defaults = useQuery({ queryKey: ["default-domains"], queryFn: api.defaultDomains });
-  const [custom, setCustom] = useState<DomainInput>({ code: "", name: "", description: "" });
+  const defaults = useQuery({
+    queryKey: ["default-domains"],
+    queryFn: api.defaultDomains,
+  });
+  const [custom, setCustom] = useState<DomainInput>({
+    code: "",
+    name: "",
+    description: "",
+  });
   const createAll = useMutation({
     mutationFn: async () => {
       for (const d of defaults.data ?? []) await api.createDomain(d);
@@ -72,11 +114,11 @@ function DomainSetup() {
   });
   return (
     <div className="panel">
-      <h3>Livello 1: i domini dei processi</h3>
+      <h3>{t("Livello 1: i domini dei processi")}</h3>
       <p className="muted">
-        Il primo livello della tassonomia lo decidi tu. Ogni processo ricavato dai documenti viene proposto sotto il
-        dominio il cui <b>cliente finale</b> coincide con chi riceve il risultato del processo; i livelli successivi
-        (processi e sottoprocessi) li costruisce l'app. Puoi rinominare i domini e cambiarne la descrizione quando vuoi.
+        {t(
+          "Il primo livello della tassonomia lo decidi tu. Ogni processo ricavato dai documenti viene proposto sotto il dominio il cui cliente finale coincide con chi riceve il risultato del processo; i livelli successivi (processi e sottoprocessi) li costruisce l'app. Puoi rinominare i domini e cambiarne la descrizione quando vuoi.",
+        )}
       </p>
       {defaults.data && defaults.data.length > 0 && (
         <>
@@ -96,21 +138,31 @@ function DomainSetup() {
             </tbody>
           </table>
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="primary" onClick={() => createAll.mutate()} disabled={createAll.isPending}>
-              {createAll.isPending ? "Creazione…" : "Usa questi tre domini"}
+            <button
+              className="primary"
+              onClick={() => createAll.mutate()}
+              disabled={createAll.isPending}
+            >
+              {createAll.isPending
+                ? t("Creazione…")
+                : t("Usa questi tre domini")}
             </button>
           </div>
           <ErrorBox error={createAll.error} />
         </>
       )}
       <details style={{ marginTop: 14 }}>
-        <summary className="small">Oppure definisci un dominio diverso</summary>
+        <summary className="small">
+          {t("Oppure definisci un dominio diverso")}
+        </summary>
         <DomainForm value={custom} onChange={setCustom} />
         <button
           onClick={() => createOne.mutate()}
-          disabled={!custom.code.trim() || !custom.name.trim() || createOne.isPending}
+          disabled={
+            !custom.code.trim() || !custom.name.trim() || createOne.isPending
+          }
         >
-          Aggiungi dominio
+          {t("Aggiungi dominio")}
         </button>
         <ErrorBox error={createOne.error} />
       </details>
@@ -118,20 +170,41 @@ function DomainSetup() {
   );
 }
 
-function DomainForm({ value, onChange }: { value: DomainInput; onChange: (v: DomainInput) => void }) {
+function DomainForm({
+  value,
+  onChange,
+}: {
+  value: DomainInput;
+  onChange: (v: DomainInput) => void;
+}) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "90px 1fr", gap: 8, margin: "10px 0" }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "90px 1fr",
+        gap: 8,
+        margin: "10px 0",
+      }}
+    >
       <input
-        placeholder="Codice"
+        placeholder={t("Codice")}
         maxLength={4}
         value={value.code}
-        onChange={(e) => onChange({ ...value, code: e.target.value.toUpperCase() })}
+        onChange={(e) =>
+          onChange({ ...value, code: e.target.value.toUpperCase() })
+        }
       />
-      <input placeholder="Nome, es. Processi core" value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} />
+      <input
+        placeholder={t("Nome, es. Processi core")}
+        value={value.name}
+        onChange={(e) => onChange({ ...value, name: e.target.value })}
+      />
       <span />
       <textarea
         rows={2}
-        placeholder="Cliente finale e cosa comprende: serve all'app per collocare i processi"
+        placeholder={t(
+          "Cliente finale e cosa comprende: serve all'app per collocare i processi",
+        )}
         value={value.description}
         onChange={(e) => onChange({ ...value, description: e.target.value })}
       />
@@ -142,7 +215,11 @@ function DomainForm({ value, onChange }: { value: DomainInput; onChange: (v: Dom
 function AddDomain() {
   const invalidate = useInvalidate();
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState<DomainInput>({ code: "", name: "", description: "" });
+  const [value, setValue] = useState<DomainInput>({
+    code: "",
+    name: "",
+    description: "",
+  });
   const create = useMutation({
     mutationFn: () => api.createDomain(value),
     onSuccess: () => {
@@ -153,18 +230,26 @@ function AddDomain() {
   });
   if (!open)
     return (
-      <button className="small" onClick={() => setOpen(true)} style={{ marginTop: 10 }}>
-        + Aggiungi dominio
+      <button
+        className="small"
+        onClick={() => setOpen(true)}
+        style={{ marginTop: 10 }}
+      >
+        + {t("Aggiungi dominio")}
       </button>
     );
   return (
     <div style={{ marginTop: 10 }}>
       <DomainForm value={value} onChange={setValue} />
       <div className="row">
-        <button className="primary" onClick={() => create.mutate()} disabled={!value.code || !value.name || create.isPending}>
-          Aggiungi
+        <button
+          className="primary"
+          onClick={() => create.mutate()}
+          disabled={!value.code || !value.name || create.isPending}
+        >
+          {t("Aggiungi")}
         </button>
-        <button onClick={() => setOpen(false)}>Annulla</button>
+        <button onClick={() => setOpen(false)}>{t("Annulla")}</button>
       </div>
       <ErrorBox error={create.error} />
     </div>
@@ -199,10 +284,14 @@ function MoveNode({
   if (node.kind === "domain") return null;
   return (
     <>
-      <h3 style={{ marginTop: 16 }}>Sposta</h3>
+      <h3 style={{ marginTop: 16 }}>{t("Sposta")}</h3>
       <div className="row" style={{ gap: 8, alignItems: "center" }}>
-        <select value={parent} onChange={(e) => setParent(e.target.value)} style={{ flex: 1 }}>
-          <option value="">Scegli il nuovo padre…</option>
+        <select
+          value={parent}
+          onChange={(e) => setParent(e.target.value)}
+          style={{ flex: 1 }}
+        >
+          <option value="">{t("Scegli il nuovo padre…")}</option>
           {targets.map((n) => (
             <option key={n.code} value={n.code}>
               {"\u00a0\u00a0".repeat(n.depth - 1)}
@@ -210,14 +299,18 @@ function MoveNode({
             </option>
           ))}
         </select>
-        <button disabled={!parent || move.isPending} onClick={() => move.mutate()}>
-          Sposta
+        <button
+          disabled={!parent || move.isPending}
+          onClick={() => move.mutate()}
+        >
+          {t("Sposta")}
         </button>
       </div>
       <ErrorBox error={move.error} />
       <p className="small muted">
-        Il nodo si sposta con tutti i suoi figli e le skills collegate. I codici vengono ricalcolati; i vecchi
-        codici restano come alias, quindi profili MCP e agenti che li usano continuano a funzionare.
+        {t(
+          "Il nodo si sposta con tutti i suoi figli e le skills collegate. I codici vengono ricalcolati; i vecchi codici restano come alias, quindi profili MCP e agenti che li usano continuano a funzionare.",
+        )}
       </p>
     </>
   );
@@ -235,34 +328,55 @@ function NodePanel({
   const invalidate = useInvalidate();
   const [name, setName] = useState(node.name);
   const [description, setDescription] = useState(node.description);
-  const skills = useQuery({ queryKey: ["skills", { node: node.code }], queryFn: () => api.skills({ node: node.code }) });
+  const skills = useQuery({
+    queryKey: ["skills", { node: node.code }],
+    queryFn: () => api.skills({ node: node.code }),
+  });
   const save = useMutation({
     mutationFn: () =>
       api.patchNode(node.code, {
         name: name.trim() !== node.name ? name.trim() : undefined,
-        description: description.trim() !== node.description ? description.trim() : undefined,
+        description:
+          description.trim() !== node.description
+            ? description.trim()
+            : undefined,
       }),
     onSuccess: invalidate,
   });
-  const changed = (name.trim() && name.trim() !== node.name) || description.trim() !== node.description;
+  const changed =
+    (name.trim() && name.trim() !== node.name) ||
+    description.trim() !== node.description;
   return (
     <div className="panel">
       <h3>
-        {node.code} <span className={`kind kind-${node.kind}`}>{KIND_LABELS[node.kind]}</span>
+        {node.code}{" "}
+        <span className={`kind kind-${node.kind}`}>
+          {t(KIND_LABELS[node.kind])}
+        </span>
       </h3>
       <label>
-        <span className="small muted">Nome</span>
+        <span className="small muted">{t("Nome")}</span>
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <label>
         <span className="small muted">
-          Descrizione{node.kind === "domain" && " (chi è il cliente finale: l'app la usa per collocare i processi)"}
+          {t("Descrizione")}
+          {node.kind === "domain" &&
+            ` ${t("(chi è il cliente finale: l'app la usa per collocare i processi)")}`}
         </span>
-        <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <textarea
+          rows={3}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
       </label>
       <div className="row" style={{ margin: "8px 0" }}>
-        <button className="primary" disabled={!changed || save.isPending} onClick={() => save.mutate()}>
-          Salva
+        <button
+          className="primary"
+          disabled={!changed || save.isPending}
+          onClick={() => save.mutate()}
+        >
+          {t("Salva")}
         </button>
       </div>
       <ErrorBox error={save.error} />
@@ -272,11 +386,12 @@ function NodePanel({
         </p>
       )}
       <p className="small muted">
-        Rinominando, il vecchio nome resta come alias e nome e descrizione vengono bloccati: le riorganizzazioni
-        automatiche non li cambieranno.
+        {t(
+          "Rinominando, il vecchio nome resta come alias e nome e descrizione vengono bloccati: le riorganizzazioni automatiche non li cambieranno.",
+        )}
       </p>
       <MoveNode node={node} nodes={nodes} onMoved={onMoved} />
-      <h3 style={{ marginTop: 16 }}>Skills nel ramo</h3>
+      <h3 style={{ marginTop: 16 }}>{t("Skills nel ramo")}</h3>
       {skills.data?.length ? (
         <table>
           <tbody>
@@ -288,13 +403,13 @@ function NodePanel({
                 <td>
                   <Link to={`/skills/${s.code}`}>{s.title}</Link>
                 </td>
-                <td className="small muted">{TYPE_LABELS[s.type] ?? s.type}</td>
+                <td className="small muted">{typeLabel(s.type)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       ) : (
-        <Empty>Nessuna skill.</Empty>
+        <Empty>{t("Nessuna skill.")}</Empty>
       )}
     </div>
   );
@@ -310,8 +425,10 @@ export function TaxonomyPage() {
   return (
     <>
       <PageHead
-        title="Tassonomia"
-        subtitle="Livello 1 definito da te; processi e sottoprocessi ricavati dai documenti. Gli ID restano stabili anche quando la struttura cambia."
+        title={t("Tassonomia")}
+        subtitle={t(
+          "Livello 1 definito da te; processi e sottoprocessi ricavati dai documenti. Gli ID restano stabili anche quando la struttura cambia.",
+        )}
       />
       <ErrorBox error={tax.error} />
       {tax.isLoading ? (
@@ -321,30 +438,45 @@ export function TaxonomyPage() {
           {domains.length === 0 && <DomainSetup />}
           {domains.length > 0 && orphans.length > 0 && (
             <div className="alert warn">
-              {orphans.length === 1 ? "Un processo è stato creato" : `${orphans.length} processi sono stati creati`} prima
-              dei domini e si trova fuori dal livello 1: selezionalo e usa «Sposta» per collocarlo sotto un dominio. I
-              documenti caricati da ora in poi vengono collocati nei domini automaticamente.
+              {orphans.length === 1
+                ? t(
+                    "Un processo è stato creato prima dei domini e si trova fuori dal livello 1: selezionalo e usa «Sposta» per collocarlo sotto un dominio. I documenti caricati da ora in poi vengono collocati nei domini automaticamente.",
+                  )
+                : t(
+                    "{n} processi sono stati creati prima dei domini e si trovano fuori dal livello 1: selezionali e usa «Sposta» per collocarli sotto un dominio. I documenti caricati da ora in poi vengono collocati nei domini automaticamente.",
+                    { n: orphans.length },
+                  )}
             </div>
           )}
           {tree.length > 0 && (
             <div className="grid2">
               <div className="panel tree">
-                <Branch nodes={tree} selected={selected} onSelect={setSelected} />
+                <Branch
+                  nodes={tree}
+                  selected={selected}
+                  onSelect={setSelected}
+                />
                 {domains.length > 0 && <AddDomain />}
               </div>
-              {node ? <NodePanel
+              {node ? (
+                <NodePanel
                   key={node.code + node.name + node.description}
                   node={node}
                   nodes={tax.data ?? []}
                   onMoved={setSelected}
-                /> : <Empty>Seleziona un nodo.</Empty>}
+                />
+              ) : (
+                <Empty>{t("Seleziona un nodo.")}</Empty>
+              )}
             </div>
           )}
-          {domains.length > 0 && (tax.data ?? []).every((n) => n.kind === "domain") && (
-            <Empty>
-              Nessun processo ancora: <Link to="/uploads">carica un documento</Link>.
-            </Empty>
-          )}
+          {domains.length > 0 &&
+            (tax.data ?? []).every((n) => n.kind === "domain") && (
+              <Empty>
+                {t("Nessun processo ancora:")}{" "}
+                <Link to="/uploads">{t("carica un documento")}</Link>.
+              </Empty>
+            )}
         </>
       )}
     </>

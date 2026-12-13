@@ -165,6 +165,7 @@ class _Builder:
         self.version = version
         self.review = float(m.reconciliation.get("review_threshold", 0.75))
         self.high_risk: set[str] = set(m.reconciliation.get("high_risk_kinds", []))
+        self.high_risk_below = float(m.reconciliation.get("high_risk_below_confidence", 1.01))
         self.ops: list[ProposedOperation] = []
         self.matched: set[UUID] = set()
         self.embeddings: dict[str, list[float]] = {}  # candidate text -> vector (semantic adjudicators)
@@ -180,10 +181,20 @@ class _Builder:
             op_type=OpType.ADD_ELEMENT,
             target_type="element",
             payload={**el.model_dump(mode="json"), **target},
-            risk=Risk.HIGH if el.kind in self.high_risk else Risk.LOW,
+            risk=self.element_risk(el, existing_skill="skill_id" in target),
             confidence=el.confidence,
             rationale=rationale,
         )
+
+    def element_risk(self, el: DraftElement, *, existing_skill: bool) -> Risk:
+        """High only where a reviewer's eye changes the outcome: a rule, threshold, control or role that
+        Claude is unsure about (or the checks flagged), or one added to a skill already in use. A confident,
+        grounded rule of a new skill is low: still reviewed, but not drowned among the rest."""
+        if el.kind not in self.high_risk:
+            return Risk.LOW
+        if existing_skill or el.confidence < self.high_risk_below:
+            return Risk.HIGH
+        return Risk.LOW
 
     def _rank(self, docs: list[str] | set[str] | frozenset[str]) -> int:
         return max((self.sources.ranks.get(d, 50) for d in docs), default=0)
@@ -384,6 +395,8 @@ def build_changeset(
             target_type="node",
             target_ref=node.ref,
             payload={"name": node.name, "description": node.description, "kind": node.kind, **parent},
+            # where a process goes is a judgement call; a sub-process is a grouping, easy to move later
+            risk=Risk.LOW if node.kind == "subprocess" else Risk.HIGH,
             confidence=node.confidence,
             rationale=node.rationale,
         )
@@ -407,6 +420,8 @@ def build_changeset(
                     **skill.model_dump(mode="json", exclude={"elements", "ref", "warnings"}),
                     **node_target,
                 },
+                # the risky content of a skill is in its elements, each with its own risk
+                risk=Risk.HIGH if skill.warnings else Risk.LOW,
                 confidence=skill.confidence,
                 rationale="; ".join(skill.warnings) or "Nuova attività estratta",
             )

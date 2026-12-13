@@ -1,3 +1,4 @@
+import { lang, t } from "./i18n";
 // Typed client for the Skills Generator REST API.
 
 export type Section =
@@ -58,7 +59,12 @@ export interface SkillDetail {
   trigger_tests: string[];
   locked_fields: string[];
   markdown: string;
-  versions: { version: string; published_at: string; changelog: string; created_by: string | null }[];
+  versions: {
+    version: string;
+    published_at: string;
+    changelog: string;
+    created_by: string | null;
+  }[];
 }
 
 export interface SkillListItem {
@@ -171,7 +177,14 @@ export interface Methodology {
   skill: { sections: { id: Section; heading: string; numbered: boolean }[] };
 }
 
-export type Platform = "claude" | "claude_code" | "chatgpt" | "copilot_studio" | "n8n" | "llama" | "other";
+export type Platform =
+  | "claude"
+  | "claude_code"
+  | "chatgpt"
+  | "copilot_studio"
+  | "n8n"
+  | "llama"
+  | "other";
 
 export interface McpProfile {
   id: string;
@@ -221,7 +234,13 @@ export interface Usage {
   top_skills: [string, number][];
   no_match_queries: { query: string; count: number; last: string }[];
   outcomes: Record<string, number>;
-  recent: { at: string; tool: string; arguments: Record<string, unknown>; ms: number; no_match: boolean }[];
+  recent: {
+    at: string;
+    tool: string;
+    arguments: Record<string, unknown>;
+    ms: number;
+    no_match: boolean;
+  }[];
 }
 
 export class ApiError extends Error {
@@ -251,38 +270,62 @@ export function setCurrentUser(name: string): void {
   }
 }
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  url: string,
+  body?: unknown,
+): Promise<T> {
   const init: RequestInit = { method, headers: { "X-User": currentUser() } };
   if (body instanceof FormData) {
     init.body = body;
   } else if (body !== undefined) {
     init.body = JSON.stringify(body);
-    (init.headers as Record<string, string>)["Content-Type"] = "application/json";
+    (init.headers as Record<string, string>)["Content-Type"] =
+      "application/json";
   }
   let res: Response;
   try {
     res = await fetch(url, init);
   } catch {
-    throw new ApiError(0, "Il server dell'APP non risponde: controlla che uvicorn sia avviato nel terminale.");
+    throw new ApiError(
+      0,
+      t(
+        "Il server dell'APP non risponde: controlla che uvicorn sia avviato nel terminale.",
+      ),
+    );
   }
   if (!res.ok) {
     // HTTP/2 has no status text: never show an empty error
     let detail =
       res.status >= 502
-        ? `Il server dell'APP non risponde (errore ${res.status}): controlla che uvicorn sia avviato nel terminale.`
+        ? t(
+            "Il server dell'APP non risponde (errore {status}): controlla che uvicorn sia avviato nel terminale.",
+            {
+              status: res.status,
+            },
+          )
         : res.status >= 500
-          ? `Errore del server (${res.status}): il dettaglio è nel terminale dove gira uvicorn.`
-          : res.statusText || `Errore ${res.status}`;
+          ? t(
+              "Errore del server ({status}): il dettaglio è nel terminale dove gira uvicorn.",
+              { status: res.status },
+            )
+          : res.statusText || t("Errore {status}", { status: res.status });
     try {
       const data = await res.json();
-      if (data.detail) detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+      if (data.detail)
+        detail =
+          typeof data.detail === "string"
+            ? data.detail
+            : JSON.stringify(data.detail);
     } catch {
       /* not JSON */
     }
     throw new ApiError(res.status, detail);
   }
   const type = res.headers.get("content-type") || "";
-  return (type.includes("application/json") ? res.json() : res.text()) as Promise<T>;
+  return (
+    type.includes("application/json") ? res.json() : res.text()
+  ) as Promise<T>;
 }
 
 export type LlmProvider = "claude" | "ollama";
@@ -307,11 +350,19 @@ export interface LlmSettingsInput {
 
 export const api = {
   llmSettings: () => request<LlmSettings>("GET", "/api/settings/llm"),
-  saveLlmSettings: (body: LlmSettingsInput) => request<LlmSettings>("PUT", "/api/settings/llm", body),
+  saveLlmSettings: (body: LlmSettingsInput) =>
+    request<LlmSettings>("PUT", "/api/settings/llm", body),
   testLlmSettings: (body: LlmSettingsInput) =>
-    request<{ ok: boolean; message: string }>("POST", "/api/settings/llm/test", body),
+    request<{ ok: boolean; message: string }>(
+      "POST",
+      "/api/settings/llm/test",
+      body,
+    ),
   ollamaModels: (url: string) =>
-    request<string[]>("GET", `/api/settings/llm/ollama-models?url=${encodeURIComponent(url)}`),
+    request<string[]>(
+      "GET",
+      `/api/settings/llm/ollama-models?url=${encodeURIComponent(url)}`,
+    ),
   methodology: () => request<Methodology>("GET", "/api/methodology"),
   documents: () => request<DocumentOut[]>("GET", "/api/documents"),
   upload: (file: File, golden?: File | null) => {
@@ -323,51 +374,112 @@ export const api = {
   jobs: () => request<Job[]>("GET", "/api/jobs"),
   job: (id: string) => request<Job>("GET", `/api/jobs/${id}`),
   changesets: (status?: string) =>
-    request<ChangesetView[]>("GET", `/api/changesets${status ? `?status=${status}` : ""}`),
-  changeset: (id: string) => request<ChangesetDetail>("GET", `/api/changesets/${id}`),
-  decide: (id: string, body: { decision: Decision; operation_ids?: string[]; only_risk?: Risk }) =>
-    request<{ changed: number }>("POST", `/api/changesets/${id}/decisions`, body),
-  resolve: (id: string, opId: string, resolution: "candidate" | "existing") =>
-    request<void>("POST", `/api/changesets/${id}/operations/${opId}/resolution`, { resolution }),
-  apply: (id: string, approveAll: boolean) =>
-    request<{ applied: number; pending: number; created_skills: string[]; updated_skills: string[]; status: string }>(
-      "POST",
-      `/api/changesets/${id}/apply`,
-      { approve_all: approveAll },
+    request<ChangesetView[]>(
+      "GET",
+      `/api/changesets${status ? `?status=${status}` : ""}`,
     ),
+  changeset: (id: string) =>
+    request<ChangesetDetail>("GET", `/api/changesets/${id}`),
+  decide: (
+    id: string,
+    body: { decision: Decision; operation_ids?: string[]; only_risk?: Risk },
+  ) =>
+    request<{ changed: number }>(
+      "POST",
+      `/api/changesets/${id}/decisions`,
+      body,
+    ),
+  resolve: (id: string, opId: string, resolution: "candidate" | "existing") =>
+    request<void>(
+      "POST",
+      `/api/changesets/${id}/operations/${opId}/resolution`,
+      { resolution },
+    ),
+  apply: (id: string, approveAll: boolean) =>
+    request<{
+      applied: number;
+      pending: number;
+      created_skills: string[];
+      updated_skills: string[];
+      status: string;
+    }>("POST", `/api/changesets/${id}/apply`, { approve_all: approveAll }),
   skills: (params: { q?: string; node?: string } = {}) => {
-    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]);
-    return request<SkillListItem[]>("GET", `/api/skills${qs.toString() ? `?${qs}` : ""}`);
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v) as [string, string][],
+    );
+    return request<SkillListItem[]>(
+      "GET",
+      `/api/skills${qs.toString() ? `?${qs}` : ""}`,
+    );
   },
   skill: (code: string) => request<SkillDetail>("GET", `/api/skills/${code}`),
   skillVersion: (code: string, version: string) =>
     request<string>("GET", `/api/skills/${code}/versions/${version}`),
-  patchSkill: (code: string, body: Partial<Pick<SkillDocument, "title" | "trigger_description" | "owner">> & {
-    trigger_tests?: string[];
-  }) => request<{ version: string }>("PATCH", `/api/skills/${code}`, body),
-  patchElement: (code: string, key: string, body: Partial<Pick<Element, "text" | "section" | "kind" | "locked">>) =>
-    request<{ version: string }>("PATCH", `/api/skills/${code}/elements/${key}`, body),
-  addElement: (code: string, body: { section: Section; text: string; kind?: string }) =>
+  patchSkill: (
+    code: string,
+    body: Partial<
+      Pick<SkillDocument, "title" | "trigger_description" | "owner">
+    > & {
+      trigger_tests?: string[];
+    },
+  ) => request<{ version: string }>("PATCH", `/api/skills/${code}`, body),
+  patchElement: (
+    code: string,
+    key: string,
+    body: Partial<Pick<Element, "text" | "section" | "kind" | "locked">>,
+  ) =>
+    request<{ version: string }>(
+      "PATCH",
+      `/api/skills/${code}/elements/${key}`,
+      body,
+    ),
+  addElement: (
+    code: string,
+    body: { section: Section; text: string; kind?: string },
+  ) =>
     request<{ version: string }>("POST", `/api/skills/${code}/elements`, body),
   deleteElement: (code: string, key: string) =>
-    request<{ version: string }>("DELETE", `/api/skills/${code}/elements/${key}`),
+    request<{ version: string }>(
+      "DELETE",
+      `/api/skills/${code}/elements/${key}`,
+    ),
   taxonomy: () => request<TaxonomyNode[]>("GET", "/api/taxonomy"),
-  mcpTools: () => request<{ name: string; description: string }[]>("GET", "/api/mcp-tools"),
-  mcpDefaults: () => request<Record<string, string[]>>("GET", "/api/mcp-tools/defaults"),
+  mcpTools: () =>
+    request<{ name: string; description: string }[]>("GET", "/api/mcp-tools"),
+  mcpDefaults: () =>
+    request<Record<string, string[]>>("GET", "/api/mcp-tools/defaults"),
   profiles: () => request<McpProfile[]>("GET", "/api/mcp-profiles"),
   createProfile: (body: ProfileInput) =>
-    request<{ profile: McpProfile; api_key: string | null }>("POST", "/api/mcp-profiles", body),
-  patchProfile: (id: string, body: Partial<ProfileInput> & { active?: boolean }) =>
-    request<McpProfile>("PATCH", `/api/mcp-profiles/${id}`, body),
+    request<{ profile: McpProfile; api_key: string | null }>(
+      "POST",
+      "/api/mcp-profiles",
+      body,
+    ),
+  patchProfile: (
+    id: string,
+    body: Partial<ProfileInput> & { active?: boolean },
+  ) => request<McpProfile>("PATCH", `/api/mcp-profiles/${id}`, body),
   rotateKey: (id: string) =>
-    request<{ profile: McpProfile; api_key: string | null }>("POST", `/api/mcp-profiles/${id}/rotate-key`),
-  snippets: (id: string) => request<Snippet[]>("GET", `/api/mcp-profiles/${id}/snippets`),
+    request<{ profile: McpProfile; api_key: string | null }>(
+      "POST",
+      `/api/mcp-profiles/${id}/rotate-key`,
+    ),
+  snippets: (id: string) =>
+    request<Snippet[]>(
+      "GET",
+      `/api/mcp-profiles/${id}/snippets?lang=${lang()}`,
+    ),
   usage: (id: string) => request<Usage>("GET", `/api/mcp-profiles/${id}/usage`),
-  renameNode: (code: string, name: string) => request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, { name }),
+  renameNode: (code: string, name: string) =>
+    request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, { name }),
   patchNode: (code: string, body: { name?: string; description?: string }) =>
     request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, body),
   moveNode: (code: string, parentCode: string | null) =>
-    request<TaxonomyNode>("POST", `/api/taxonomy/${code}/move`, { parent_code: parentCode }),
-  defaultDomains: () => request<DomainInput[]>("GET", "/api/taxonomy/domains/defaults"),
-  createDomain: (body: DomainInput) => request<TaxonomyNode>("POST", "/api/taxonomy/domains", body),
+    request<TaxonomyNode>("POST", `/api/taxonomy/${code}/move`, {
+      parent_code: parentCode,
+    }),
+  defaultDomains: () =>
+    request<DomainInput[]>("GET", "/api/taxonomy/domains/defaults"),
+  createDomain: (body: DomainInput) =>
+    request<TaxonomyNode>("POST", "/api/taxonomy/domains", body),
 };

@@ -1,6 +1,6 @@
 # Default methodology (seed of the MethodologyVersion registry).
 # Everything that depends on "current best practice" lives here, not in code. See docs/adr/0003.
-version: "1.5.0"
+version: "1.6.0"
 language: it
 
 skill:
@@ -120,6 +120,9 @@ reconciliation:
   auto_merge_threshold: 0.92
   review_threshold: 0.75
   high_risk_kinds: [rule, threshold, control, role]
+  # A new element of those kinds is high risk only below this confidence (unsure, or flagged by the
+  # extraction checks) or when it is added to an existing skill; otherwise it is low risk.
+  high_risk_below_confidence: 0.75
   auto_approve_low_risk: false
 
 versioning:

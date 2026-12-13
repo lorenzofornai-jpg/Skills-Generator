@@ -136,3 +136,10 @@ nuova versione della skill e **blocca** l'elemento modificato, che i caricamenti
   chiavi API e OAuth 2.1 (RFC 9728), perimetro di tassonomia, tool per profilo, proposte degli agenti in
   revisione, telemetria e lacune di copertura, ricerca ibrida con embeddings (Voyage, OpenAI, locale)
 - **M4** tassonomia emergente completa e auto-miglioramento
+
+### Lingua dell'interfaccia
+
+L'interfaccia è in italiano o in inglese: si sceglie in alto a destra (IT / EN) e la scelta resta nel
+browser. La lingua dei contenuti (skills, motivazioni scritte dal modello) è invece quella della metodologia
+(`extraction.output_language`), uguale per tutti gli utenti, perché gli agenti leggono le skills in una sola
+lingua.
