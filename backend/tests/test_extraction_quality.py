@@ -214,3 +214,14 @@ def _methodology():
     from skillsgen.methodology import load_methodology
 
     return load_methodology(Path(__file__).parents[2] / "methodology")
+
+
+def test_numbers_written_in_words_are_recognized():
+    from skillsgen.extraction.quality import _source_numbers, italian_number
+
+    words = "cinquecento ventiquattro venticinquemila cinquemila quindici trenta mille novantacinque ventuno"
+    assert [italian_number(w) for w in words.split()] == [500, 24, 25000, 5000, 15, 30, 1000, 95, 21]
+    assert [italian_number(w) for w in ("milano", "centro", "settembre", "mila")] == [None] * 4
+    assert {"24", "500", "3000"} <= _source_numbers(
+        "twenty-four hours, five hundred euros, three thousand units"
+    )

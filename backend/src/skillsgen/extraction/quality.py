@@ -79,14 +79,142 @@ def _scaled(raw: str, scale: str | None) -> str:
     return str(int(scaled)) if scaled.is_integer() else str(scaled)
 
 
-_NUMBER_WORDS = {
-    word: str(i)
-    for words in (
-        "uno due tre quattro cinque sei sette otto nove dieci undici dodici",
-        "one two three four five six seven eight nine ten eleven twelve",
+_IT_UNITS = {
+    "uno": 1,
+    "un": 1,
+    "due": 2,
+    "tre": 3,
+    "quattro": 4,
+    "cinque": 5,
+    "sei": 6,
+    "sette": 7,
+    "otto": 8,
+    "nove": 9,
+}
+_IT_TEENS = {
+    "dieci": 10,
+    "undici": 11,
+    "dodici": 12,
+    "tredici": 13,
+    "quattordici": 14,
+    "quindici": 15,
+    "sedici": 16,
+    "diciassette": 17,
+    "diciotto": 18,
+    "diciannove": 19,
+}
+_IT_TENS = {
+    "venti": 20,
+    "trenta": 30,
+    "quaranta": 40,
+    "cinquanta": 50,
+    "sessanta": 60,
+    "settanta": 70,
+    "ottanta": 80,
+    "novanta": 90,
+}
+_EN_SMALL = {
+    w: i
+    for i, w in enumerate(
+        [
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+            "ten",
+            "eleven",
+            "twelve",
+            "thirteen",
+            "fourteen",
+            "fifteen",
+            "sixteen",
+            "seventeen",
+            "eighteen",
+            "nineteen",
+        ],
+        start=1,
     )
-    for i, word in enumerate(words.split(), start=1)
-} | {"una": "1", "un": "1", "a": "1"}
+}
+_EN_TENS = {
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
+}
+
+
+def _it_below_100(word: str) -> int | None:
+    if word == "":
+        return 0
+    if word in _IT_UNITS:
+        return _IT_UNITS[word]
+    if word in _IT_TEENS:
+        return _IT_TEENS[word]
+    for tens, value in _IT_TENS.items():
+        # "ventiquattro", and the elided forms before uno/otto: "ventuno", "trentotto"
+        for stem in (tens, tens[:-1]):
+            if word.startswith(stem):
+                rest = word[len(stem) :]
+                if stem != tens and not rest.startswith(("u", "o")):
+                    continue
+                unit = _IT_UNITS.get(rest) if rest else 0
+                if unit is not None:
+                    return value + unit
+    return None
+
+
+def _it_below_1000(word: str) -> int | None:
+    if "cento" in word:
+        head, _, tail = word.partition("cento")
+        hundreds = 1 if head == "" else _IT_UNITS.get(head)
+        if hundreds is None or (head == "un"):
+            return None
+        rest = _it_below_100(tail[1:] if tail.startswith("o") and tail[1:2] == "t" else tail)
+        return None if rest is None else hundreds * 100 + rest
+    return _it_below_100(word)
+
+
+def italian_number(word: str) -> int | None:
+    """Value of an Italian number written as one word: "cinquecento", "ventiquattro", "venticinquemila"."""
+    if word.startswith("mille"):
+        rest = _it_below_1000(word[5:])
+        return None if rest is None else 1000 + rest
+    if "mila" in word:
+        head, _, tail = word.partition("mila")
+        thousands, rest = _it_below_1000(head), _it_below_1000(tail)
+        if not head or thousands is None or rest is None or thousands < 2:
+            return None
+        return thousands * 1000 + rest
+    value = _it_below_1000(word)
+    return value if value else None
+
+
+def _english_numbers(words: list[str]) -> set[int]:
+    """'twenty-four', 'twenty four', 'five hundred', 'two thousand': sequences of English number words."""
+    found: set[int] = set()
+    total, current, active = 0, 0, False
+    for w in [*words, ""]:
+        if w in _EN_SMALL or w in _EN_TENS:
+            current += _EN_SMALL.get(w, 0) + _EN_TENS.get(w, 0)
+            active = True
+        elif w == "hundred" and active:
+            current *= 100
+        elif w == "thousand" and active:
+            total, current = total + current * 1000, 0
+        else:
+            if active:
+                found.add(total + current)
+            total, current, active = 0, 0, False
+    return found
 
 
 def _numbers(text: str) -> set[str]:
@@ -94,9 +222,13 @@ def _numbers(text: str) -> set[str]:
 
 
 def _source_numbers(text: str) -> set[str]:
-    """Numbers of the source text, including those written in words ("two months", "tre offerte")."""
-    words = {_NUMBER_WORDS[w] for w in re.findall(r"[^\W\d_]+", _fold(text)) if w in _NUMBER_WORDS}
-    return _numbers(text) | words
+    """Numbers of the source text, including those written in words ("two months", "tre offerte",
+    "cinquecento euro", "venticinquemila", "twenty-four hours")."""
+    words = re.findall(r"[^\W\d_]+", _fold(text))
+    spelled = {n for w in words if (n := italian_number(w))} | _english_numbers(words)
+    if {"una", "un", "a", "an"} & set(words):
+        spelled.add(1)
+    return _numbers(text) | {str(n) for n in spelled}
 
 
 def _structured_values(value: Any) -> list[str]:
