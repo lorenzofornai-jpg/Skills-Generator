@@ -5,7 +5,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from skillsgen.api.deps import MethodologyDep, SessionDep, TenantDep, UserDep
-from skillsgen.changesets import NotFoundError, create_domain, rename_node, update_node_description
+from skillsgen.changesets import (
+    NotFoundError,
+    create_domain,
+    move_node,
+    rename_node,
+    update_node_description,
+)
 from skillsgen.domain.models import NodeAlias, NodeStatus, SkillNodeLink, TaxonomyNode
 
 router = APIRouter(prefix="/api/taxonomy", tags=["taxonomy"])
@@ -27,6 +33,10 @@ class NodeOut(BaseModel):
 class NodePatch(BaseModel):
     name: str | None = Field(default=None, min_length=1)
     description: str | None = None
+
+
+class NodeMove(BaseModel):
+    parent_code: str | None = None  # None: back to the root
 
 
 class DomainIn(BaseModel):
@@ -106,3 +116,17 @@ def patch_node(
     except NotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
     return next(n for n in list_nodes(session) if n.code == code)
+
+
+@router.post("/{code}/move", response_model=NodeOut)
+def post_move(
+    code: str, body: NodeMove, session: SessionDep, tenant: TenantDep, m: MethodologyDep, user: UserDep
+) -> NodeOut:
+    """Move a node and its whole branch under another parent; the old codes keep resolving as aliases."""
+    try:
+        _, new_code = move_node(session, tenant, code, body.parent_code, m, user)
+    except NotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return next(n for n in list_nodes(session) if n.code == new_code)

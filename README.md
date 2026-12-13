@@ -71,7 +71,8 @@ qualità, non per l'uso quotidiano. La scelta vale per tutto il tenant dal caric
 Il primo livello lo definisce l'utente nella pagina **Tassonomia** (proposta standard: Processi core,
 di supporto, di governo, distinti per cliente finale). Ogni documento caricato diventa un processo sotto il
 dominio più adatto; se ha molte attività, l'app propone dei sottoprocessi, ciascuno con una skill composita.
-Tutto passa dalla Revisione.
+Tutto passa dalla Revisione. Un nodo si può spostare con tutto il suo ramo sotto un altro padre (pannello del
+nodo, «Sposta»): gli ID restano, i codici si ricalcolano e i vecchi codici restano validi come alias.
 
 ### Caricare un documento (CLI)
 

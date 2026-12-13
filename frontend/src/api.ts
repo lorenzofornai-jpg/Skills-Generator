@@ -366,6 +366,8 @@ export const api = {
   renameNode: (code: string, name: string) => request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, { name }),
   patchNode: (code: string, body: { name?: string; description?: string }) =>
     request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, body),
+  moveNode: (code: string, parentCode: string | null) =>
+    request<TaxonomyNode>("POST", `/api/taxonomy/${code}/move`, { parent_code: parentCode }),
   defaultDomains: () => request<DomainInput[]>("GET", "/api/taxonomy/domains/defaults"),
   createDomain: (body: DomainInput) => request<TaxonomyNode>("POST", "/api/taxonomy/domains", body),
 };

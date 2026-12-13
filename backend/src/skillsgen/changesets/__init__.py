@@ -28,6 +28,7 @@ from skillsgen.changesets.user_edits import (
     deprecate_element,
     edit_element,
     edit_skill,
+    move_node,
     rename_node,
     update_node_description,
 )
@@ -56,6 +57,7 @@ __all__ = [
     "edit_element",
     "edit_skill",
     "list_changesets",
+    "move_node",
     "rename_node",
     "save_changeset",
     "set_resolution",

@@ -26,6 +26,7 @@ from skillsgen.domain.models import (
     SkillStatus,
     SkillVersion,
     TaxonomyNode,
+    node_code_is,
 )
 from skillsgen.domain.schemas import SkillDocument
 from skillsgen.search import PostgresSkillStore, configured_embedder, refresh_if_configured
@@ -123,7 +124,7 @@ def list_skills(
         .order_by(Skill.code)
     ).all()
     if node:
-        root = session.scalar(select(TaxonomyNode.path).where(TaxonomyNode.code == node))
+        root = session.scalar(select(TaxonomyNode.path).where(node_code_is(node)))
         rows = [r for r in rows if root and r[3] and (r[3] == root or r[3].startswith(root + "."))]
     scores: dict[str, float] | None = None
     if q:

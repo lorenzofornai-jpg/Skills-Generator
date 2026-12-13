@@ -171,7 +171,67 @@ function AddDomain() {
   );
 }
 
-function NodePanel({ node }: { node: TaxonomyNode }) {
+function MoveNode({
+  node,
+  nodes,
+  onMoved,
+}: {
+  node: TaxonomyNode;
+  nodes: TaxonomyNode[];
+  onMoved: (code: string) => void;
+}) {
+  const invalidate = useInvalidate();
+  const [parent, setParent] = useState("");
+  // not itself, not its descendants, not its current parent
+  const targets = nodes.filter(
+    (n) =>
+      n.code !== node.code &&
+      n.code !== node.parent_code &&
+      !(n.path === node.path || n.path.startsWith(node.path + ".")),
+  );
+  const move = useMutation({
+    mutationFn: () => api.moveNode(node.code, parent || null),
+    onSuccess: (moved) => {
+      invalidate();
+      onMoved(moved.code);
+    },
+  });
+  if (node.kind === "domain") return null;
+  return (
+    <>
+      <h3 style={{ marginTop: 16 }}>Sposta</h3>
+      <div className="row" style={{ gap: 8, alignItems: "center" }}>
+        <select value={parent} onChange={(e) => setParent(e.target.value)} style={{ flex: 1 }}>
+          <option value="">Scegli il nuovo padre…</option>
+          {targets.map((n) => (
+            <option key={n.code} value={n.code}>
+              {"\u00a0\u00a0".repeat(n.depth - 1)}
+              {n.code} · {n.name}
+            </option>
+          ))}
+        </select>
+        <button disabled={!parent || move.isPending} onClick={() => move.mutate()}>
+          Sposta
+        </button>
+      </div>
+      <ErrorBox error={move.error} />
+      <p className="small muted">
+        Il nodo si sposta con tutti i suoi figli e le skills collegate. I codici vengono ricalcolati; i vecchi
+        codici restano come alias, quindi profili MCP e agenti che li usano continuano a funzionare.
+      </p>
+    </>
+  );
+}
+
+function NodePanel({
+  node,
+  nodes,
+  onMoved,
+}: {
+  node: TaxonomyNode;
+  nodes: TaxonomyNode[];
+  onMoved: (code: string) => void;
+}) {
   const invalidate = useInvalidate();
   const [name, setName] = useState(node.name);
   const [description, setDescription] = useState(node.description);
@@ -215,6 +275,7 @@ function NodePanel({ node }: { node: TaxonomyNode }) {
         Rinominando, il vecchio nome resta come alias e nome e descrizione vengono bloccati: le riorganizzazioni
         automatiche non li cambieranno.
       </p>
+      <MoveNode node={node} nodes={nodes} onMoved={onMoved} />
       <h3 style={{ marginTop: 16 }}>Skills nel ramo</h3>
       {skills.data?.length ? (
         <table>
@@ -261,7 +322,8 @@ export function TaxonomyPage() {
           {domains.length > 0 && orphans.length > 0 && (
             <div className="alert warn">
               {orphans.length === 1 ? "Un processo è stato creato" : `${orphans.length} processi sono stati creati`} prima
-              dei domini e si trova fuori dal livello 1. I documenti caricati da ora in poi vengono collocati nei domini.
+              dei domini e si trova fuori dal livello 1: selezionalo e usa «Sposta» per collocarlo sotto un dominio. I
+              documenti caricati da ora in poi vengono collocati nei domini automaticamente.
             </div>
           )}
           {tree.length > 0 && (
@@ -270,7 +332,12 @@ export function TaxonomyPage() {
                 <Branch nodes={tree} selected={selected} onSelect={setSelected} />
                 {domains.length > 0 && <AddDomain />}
               </div>
-              {node ? <NodePanel key={node.code + node.name + node.description} node={node} /> : <Empty>Seleziona un nodo.</Empty>}
+              {node ? <NodePanel
+                  key={node.code + node.name + node.description}
+                  node={node}
+                  nodes={tax.data ?? []}
+                  onMoved={setSelected}
+                /> : <Empty>Seleziona un nodo.</Empty>}
             </div>
           )}
           {domains.length > 0 && (tax.data ?? []).every((n) => n.kind === "domain") && (

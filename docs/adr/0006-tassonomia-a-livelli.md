@@ -48,3 +48,12 @@ da ricavare dai documenti.
   consegnare beni e servizi al mercato, compresi acquisti e approvvigionamento; è **di supporto** il processo
   che non incide su quella produzione (risorse umane, sistemi informativi, legale, servizi generali). Le
   descrizioni dei domini scritte dall'utente prevalgono sulle regole del prompt.
+
+## Spostamento dei nodi
+
+L'utente può spostare un processo o un sottoprocesso, con tutto il suo ramo, sotto un altro padre
+(operazione `move_node`, sempre di origine utente). Gli ID non cambiano; codici, percorsi e livelli del ramo
+si ricalcolano (sotto un dominio il nodo diventa processo, sotto un processo diventa sottoprocesso). Ogni
+vecchio codice resta come alias `former_code`: profili MCP, filtri e agenti che lo usano continuano a
+trovare il nodo, e quel codice non viene più assegnato. Il padre scelto dall'utente è bloccato (`parent`
+in `locked_fields`). I domini non si spostano.

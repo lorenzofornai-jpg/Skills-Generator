@@ -32,6 +32,7 @@ from skillsgen.domain.models import (
     SkillStatus,
     SkillVersion,
     TaxonomyNode,
+    node_code_is,
 )
 from skillsgen.domain.schemas import NodeRef, SkillCard, SkillDocument
 from skillsgen.llm import Embedder
@@ -96,7 +97,7 @@ class PostgresSkillStore:
     def _scope_paths(self, s: Session) -> list[str] | None:
         if not self.scope.node_codes:
             return None
-        return list(s.scalars(select(TaxonomyNode.path).where(TaxonomyNode.code.in_(self.scope.node_codes))))
+        return list(s.scalars(select(TaxonomyNode.path).where(node_code_is(*self.scope.node_codes))))
 
     @staticmethod
     def _under(paths: list[str]) -> ColumnElement[bool]:
@@ -174,7 +175,7 @@ class PostgresSkillStore:
             if elem is not None:
                 stmt = stmt.outerjoin(elem, elem.c.skill_id == Skill.id)
             if node_code:
-                root = s.scalar(select(TaxonomyNode.path).where(TaxonomyNode.code == node_code))
+                root = s.scalar(select(TaxonomyNode.path).where(node_code_is(node_code)))
                 if root is None:
                     return []
                 stmt = stmt.where(self._under([root]))
@@ -206,7 +207,7 @@ class PostgresSkillStore:
                     return [node_ref(n) for n in s.scalars(stmt.where(TaxonomyNode.path.in_(paths)))]
                 stmt = stmt.where(TaxonomyNode.parent_id.is_(None))
             else:
-                parent = s.scalar(select(TaxonomyNode).where(TaxonomyNode.code == node_code))
+                parent = s.scalar(select(TaxonomyNode).where(node_code_is(node_code)))
                 if parent is None:
                     return []
                 stmt = stmt.where(TaxonomyNode.parent_id == parent.id)

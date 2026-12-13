@@ -228,3 +228,43 @@ def update_node_description(
         rationale="Modifica manuale della descrizione",
     )
     return _run(session, tenant_id, m, user, f"{node_code}: descrizione aggiornata", op)
+
+
+def move_node(
+    session: Session,
+    tenant_id: UUID,
+    node_code: str,
+    parent_code: str | None,
+    m: Methodology,
+    user: str,
+) -> tuple[ApplyResult, str]:
+    """Move a node with its whole branch under a new parent (None: to the root). Returns the new code."""
+    node = session.scalar(select(TaxonomyNode).where(TaxonomyNode.code == node_code))
+    if node is None:
+        raise NotFoundError(f"Node {node_code} not found")
+    parent = None
+    if parent_code:
+        parent = session.scalar(select(TaxonomyNode).where(TaxonomyNode.code == parent_code))
+        if parent is None:
+            raise NotFoundError(f"Node {parent_code} not found")
+    if node.kind == "domain":
+        raise ValueError("Un dominio di livello 1 non si sposta")
+    if parent is not None and (parent.id == node.id or parent.path.startswith(node.path + ".")):
+        raise ValueError("Un nodo non può essere spostato sotto sé stesso o sotto un suo discendente")
+    if (parent.id if parent else None) == node.parent_id:
+        raise ValueError("Il nodo si trova già sotto questo padre")
+    target = f"«{parent.name}» ({parent.code})" if parent else "la radice"
+    op = ProposedOperation(
+        seq=1,
+        op_type=OpType.MOVE_NODE,
+        target_type="node",
+        target_id=node.id,
+        payload={"parent_id": str(parent.id) if parent else None},
+        before={"parent_id": str(node.parent_id) if node.parent_id else None, "code": node.code},
+        risk=Risk.LOW,
+        confidence=1.0,
+        rationale="Spostamento manuale (i vecchi codici restano come alias)",
+    )
+    result = _run(session, tenant_id, m, user, f"{node_code}: spostato sotto {target}", op)
+    session.refresh(node)
+    return result, node.code

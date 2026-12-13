@@ -195,3 +195,58 @@ def test_domains_processes_and_subprocesses(tenant_session, methodology):
     ctx = store.process_context(by_title["Selezionare fornitore"].code)
     assert ctx["process"]["code"] == "S.01" and ctx["subprocess"]["code"] == "S.01.01"
     assert ctx["next_phase"] == by_title["Gestire Approved Vendor List"].code
+
+
+def test_move_process_with_its_branch_under_a_domain(tenant_session, methodology):
+    from skillsgen.changesets import create_domain, move_node
+    from skillsgen.domain.models import NodeAlias, TaxonomyNode
+
+    tenant, open_session = tenant_session
+    m = methodology.model_copy(update={"taxonomy": {**methodology.taxonomy, "subprocess_min_skills": 2}})
+    golden = GoldenExtractor(GOLDEN / "POL-PROC-001_rev2.0.yaml")
+    with open_session() as s:  # loaded before the domains exist: a root process P-01 with P-01.01
+        result = ingest(
+            s,
+            tenant,
+            (SAMPLES / "POL-PROC-001_rev2.0.md").read_text(),
+            "POL-PROC-001_rev2.0.md",
+            golden,
+            m,
+            mapping_meta_writer(golden.metadata),
+            planner=GroupingPlanner(),
+        )
+        apply_changeset(s, result.changeset, m, approve_all=True)
+        for d in m.taxonomy["default_domains"]:
+            create_domain(s, tenant, d["code"], d["name"], d["description"], m, "admin")
+        ids = {n.code: n.id for n in s.scalars(select(TaxonomyNode))}
+        assert {"P-01", "P-01.01"} <= set(ids)
+
+    with open_session() as s:
+        with pytest.raises(ValueError, match="dominio"):
+            move_node(s, tenant, "C", "S", m, "admin")
+        with pytest.raises(ValueError, match="discendente"):
+            move_node(s, tenant, "P-01", "P-01.01", m, "admin")
+        _, new_code = move_node(s, tenant, "P-01", "C", m, "admin")
+        assert new_code == "C.01"
+
+    with open_session() as s:
+        nodes = {n.code: n for n in s.scalars(select(TaxonomyNode))}
+        process, sub = nodes["C.01"], nodes["C.01.01"]
+        assert (process.id, sub.id) == (ids["P-01"], ids["P-01.01"])  # stable IDs
+        assert (
+            process.parent_id == nodes["C"].id
+            and process.kind == "process"
+            and "parent" in process.locked_fields
+        )
+        assert sub.path == "C.01.01" and sub.depth == 3 and sub.kind == "subprocess"
+        former = set(s.scalars(select(NodeAlias.alias).where(NodeAlias.reason == "former_code")))
+        assert former == {"P-01", "P-01.01"}
+
+    store = PostgresSkillStore(open_session, methodology=m)
+    assert [n.code for n in store.children("P-01")] == ["C.01.01"]  # old codes still resolve
+    sk = next(
+        d for d in (store.get(f"SK-{i:04d}") for i in range(1, 6)) if d and d.title == "Selezionare fornitore"
+    )
+    assert sk.primary_node.code == "C.01.01"
+    ctx = store.process_context(sk.code)
+    assert ctx["process"]["code"] == "C.01" and ctx["subprocess"]["code"] == "C.01.01"

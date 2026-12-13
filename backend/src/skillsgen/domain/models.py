@@ -18,9 +18,12 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    or_,
+    select,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.types import UserDefinedType
 
 EMBEDDING_DIM = 1024  # must match SKILLSGEN_EMBEDDING_DIM; changing it needs a migration
@@ -179,9 +182,21 @@ class NodeAlias(TenantScoped, Base):
 
     node_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("taxonomy_node.id"), index=True)
     alias: Mapped[str] = mapped_column(String(255))
-    reason: Mapped[str] = mapped_column(String(32), default="synonym")  # synonym | former_name | merged
+    # synonym | former_name | former_code (the node was moved) | merged
+    reason: Mapped[str] = mapped_column(String(32), default="synonym")
 
     node: Mapped[TaxonomyNode] = relationship(back_populates="aliases")
+
+
+def node_code_is(*codes: str) -> ColumnElement[bool]:
+    """Find a node by its current code or by a code it had before being moved, so that MCP profile
+    scopes and agent references keep working after a move."""
+    return or_(
+        TaxonomyNode.code.in_(codes),
+        TaxonomyNode.id.in_(
+            select(NodeAlias.node_id).where(NodeAlias.alias.in_(codes), NodeAlias.reason == "former_code")
+        ),
+    )
 
 
 # ---------------------------------------------------------------- skills

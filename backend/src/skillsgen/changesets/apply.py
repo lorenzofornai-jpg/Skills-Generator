@@ -25,6 +25,7 @@ from skillsgen.domain.models import (
     EntityKind,
     EntityLink,
     NodeAlias,
+    NodeStatus,
     Operation,
     Section,
     Skill,
@@ -136,6 +137,10 @@ class _Applier:
         nums = [int(m.group(1)) for c in codes if (m := re.fullmatch(r"SK-(\d+)", c))]
         return f"SK-{max(nums, default=0) + 1:04d}"
 
+    def _former_codes(self) -> list[str]:
+        """Codes left behind by moved nodes: never handed out again, they still redirect to the node."""
+        return list(self.s.scalars(select(NodeAlias.alias).where(NodeAlias.reason == "former_code")))
+
     def _node_code_and_path(
         self, parent: TaxonomyNode | None, code: str | None = None
     ) -> tuple[str, str, int]:
@@ -144,17 +149,19 @@ class _Applier:
         if parent is None:
             if code:
                 return code, code, 1
-            root_codes = self.s.scalars(
-                select(TaxonomyNode.code).where(TaxonomyNode.parent_id.is_(None))
-            ).all()
+            root_codes = [
+                *self.s.scalars(select(TaxonomyNode.code).where(TaxonomyNode.parent_id.is_(None))),
+                *self._former_codes(),
+            ]
             n = (
                 max((int(m.group(1)) for c in root_codes if (m := re.fullmatch(r"P-(\d+)", c))), default=0)
                 + 1
             )
             return f"P-{n:02d}", f"P{n:02d}", 1
-        child_codes = self.s.scalars(
-            select(TaxonomyNode.code).where(TaxonomyNode.parent_id == parent.id)
-        ).all()
+        child_codes = [
+            *self.s.scalars(select(TaxonomyNode.code).where(TaxonomyNode.parent_id == parent.id)),
+            *self._former_codes(),
+        ]
         suffix = re.compile(re.escape(parent.code) + r"\.(\d+)")
         n = max((int(m.group(1)) for c in child_codes if (m := suffix.fullmatch(c))), default=0) + 1
         return f"{parent.code}.{n:02d}", f"{parent.path}.{n:02d}", parent.depth + 1
@@ -448,6 +455,43 @@ class _Applier:
             if self.cs.origin is ChangesetOrigin.USER:
                 node.locked_fields = sorted(set(node.locked_fields or []) | {"description"})
 
+    def move_node(self, op: Operation) -> None:
+        """New parent for a node and its whole branch. IDs stay; codes and paths are recomputed and every
+        old code becomes an alias (former_code), so references by code keep resolving."""
+        assert op.target_id is not None
+        node = self.s.get(TaxonomyNode, op.target_id)
+        if node is None:
+            raise ValueError("Node not found")
+        parent_id = op.payload.get("parent_id")
+        parent = self.s.get(TaxonomyNode, UUID(str(parent_id))) if parent_id else None
+        if parent_id and parent is None:
+            raise ValueError("Parent not found")
+        if node.kind == "domain":
+            raise ValueError("Un dominio di livello 1 non si sposta")
+        if parent is not None and (parent.id == node.id or parent.path.startswith(node.path + ".")):
+            raise ValueError("Un nodo non può essere spostato sotto sé stesso o sotto un suo discendente")
+        if parent is not None and parent.status is not NodeStatus.ACTIVE:
+            raise ValueError("Il nuovo padre non è attivo")
+        if parent is not None and parent.id == node.parent_id:
+            return
+        old_code, old_path, old_depth = node.code, node.path, node.depth
+        branch = [n for n in self.s.scalars(select(TaxonomyNode)) if n.path.startswith(old_path + ".")]
+        new_code, new_path, new_depth = self._node_code_and_path(parent)
+        for n in [node, *branch]:
+            self.s.add(NodeAlias(tenant_id=self.tenant_id, node_id=n.id, alias=n.code, reason="former_code"))
+            if n is not node:
+                n.code = new_code + n.code[len(old_code) :]
+                n.path = new_path + n.path[len(old_path) :]
+                n.depth = n.depth - old_depth + new_depth
+        node.code, node.path, node.depth = new_code, new_path, new_depth
+        node.parent_id = parent.id if parent else None
+        node.kind = "process" if parent is None or parent.kind == "domain" else "subprocess"
+        for n in branch:
+            n.kind = "subprocess"
+        if self.cs.origin is ChangesetOrigin.USER:
+            node.locked_fields = sorted(set(node.locked_fields or []) | {"parent"})
+        self.s.flush()
+
     # ---------------------------------------------------------------- publish
 
     def publish(self, result: ApplyResult) -> None:
@@ -488,6 +532,7 @@ HANDLERS = {
     OpType.FLAG_CONFLICT: _Applier.resolve_conflict,
     OpType.RENAME_NODE: _Applier.rename_node,
     OpType.UPDATE_NODE: _Applier.update_node,
+    OpType.MOVE_NODE: _Applier.move_node,
 }
 
 
