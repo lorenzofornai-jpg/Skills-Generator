@@ -142,3 +142,23 @@ def test_scope_only_activity_is_folded_into_process_skill(methodology):
     composite = comp.composite
     assert composite is not None
     assert {e.section.value for e in composite.elements} >= {"scope", "rules", "procedure"}
+
+
+def test_composites_never_match_by_content_and_activities_never_join_a_composite(methodology):
+    """The steps of a composite are all "Eseguire la skill «…»": another process's composite looks alike
+    but must not be enriched (it happened with P2P and the complaints process)."""
+    _, comp = _sup(methodology)
+    composite = comp.composite
+    other = ExistingSkill(
+        id=uuid4(),
+        code="SK-0020",
+        title="Rispondere e chiudere il reclamo cliente",
+        primary_node_id=uuid4(),
+        type=SkillType.COMPOSITE,
+        elements=[
+            ExistingElement(id=uuid4(), section=e.section.value, text=e.text) for e in composite.elements
+        ],
+    )
+    comp, taxonomy = propose_taxonomy(comp, methodology)
+    cs = build_changeset(comp, taxonomy, methodology, existing_skills=[other])
+    assert cs.count(OpType.CREATE_SKILL) == 2 and not cs.existing_refs

@@ -172,6 +172,7 @@ def load_existing(session: Session) -> Existing:
                 code=sk.code,
                 title=sk.title,
                 primary_node_id=primary,
+                type=sk.type,
                 elements=[
                     ExistingElement(
                         id=e.id,

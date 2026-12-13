@@ -47,6 +47,7 @@ class ExistingSkill(BaseModel):
     code: str
     title: str
     primary_node_id: UUID | None
+    type: SkillType | None = None
     elements: list[ExistingElement] = Field(default_factory=list)
 
 
@@ -344,9 +345,13 @@ def build_changeset(
     # --- skill targets: by activity name, then by content
     matched_skill: dict[str, ExistingSkill] = {}
     for s in composition.skills:
-        hit = _match_by_name(s.title, [(e.title, e) for e in existing_skills], threshold)
-        if hit is None and existing_skills:
-            hit = _match_by_content(s, existing_skills, b.review)
+        # A composite only continues a composite with the same name (the same process or sub-process): its
+        # elements are "run skill X" steps, so content says nothing. Activity skills never join a composite.
+        is_composite = s.type is SkillType.COMPOSITE
+        candidates = [e for e in existing_skills if (e.type is SkillType.COMPOSITE) == is_composite]
+        hit = _match_by_name(s.title, [(e.title, e) for e in candidates], threshold)
+        if hit is None and candidates and not is_composite:
+            hit = _match_by_content(s, candidates, b.review)
         if hit is not None and hit not in matched_skill.values():
             matched_skill[s.ref] = hit
 
