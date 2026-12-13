@@ -30,9 +30,9 @@ those each every when after before within over under
 _STOPWORDS = {"it": set(_IT_STOPWORDS.split()), "en": set(_EN_STOPWORDS.split())}
 _LANGUAGE_CODES = {"italiano": "it", "italian": "it", "english": "en", "inglese": "en"}
 _WORD = re.compile(r"[^\W\d_]{4,}")
-# A number not embedded in a code (ME54N, Z060) with an optional scale word: 100k, 50M, 85 milioni.
+# A number not embedded in a code (ME54N, Z060, SOP-QUA-004) with an optional scale word: 50M, 85 milioni.
 _NUMBER = re.compile(
-    r"(?<![^\W\d_])(?<!\d)(?P<n>\d+(?:[.,]\d+)*)"
+    r"(?<![^\W\d_])(?<!\d)(?<![^\W\d_]-)(?P<n>\d+(?:[.,]\d+)*)"
     r"(?:\s?(?P<scale>thousand|millions|million|milioni|milione|miliardi|billion|mila|mln|mio|mld|bn|k|m))?"
     r"(?![^\W\d_])",
     re.IGNORECASE,

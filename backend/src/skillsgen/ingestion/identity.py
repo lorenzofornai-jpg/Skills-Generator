@@ -10,7 +10,9 @@ from skillsgen.methodology import Methodology
 
 DOC_CODE_RE = re.compile(r"\b([A-Z]{2,5}-[A-Z]{2,6}-\d{2,4})\b")
 VERSION_RE = re.compile(
-    r"\b(?:Rev\.?|Revision|Version)\s*(?:\*\*)?\s*[:|]?\s*(?:\*\*)?\s*(\d+(?:\.\d+)*)", re.I
+    r"(?<![^\W\d_])(?:Rev\.?|Revision|Revisione|Version|Versione)"
+    r"\s*(?:\*\*)?\s*[:|]?\s*(?:\*\*)?\s*(\d+(?:\.\d+)*)",
+    re.I,
 )
 MD_MARKS_RE = re.compile(r"[*_`]+")
 
@@ -41,7 +43,7 @@ def identify_document(
     """Best-effort identification from the document header; explicit arguments win."""
     head = text[:4000]
     found_code = code or _first(DOC_CODE_RE, head) or _first(DOC_CODE_RE, filename) or ""
-    found_version = version or _first(VERSION_RE, head) or "1.0"
+    found_version = version or _first(VERSION_RE, head) or _first(VERSION_RE, filename) or "1.0"
     found_title = title or _title(head, found_code, filename)
     prefixes: dict[str, str] = methodology.ingestion.get("code_prefixes", {})
     prefix = found_code.split("-")[0] if found_code else ""

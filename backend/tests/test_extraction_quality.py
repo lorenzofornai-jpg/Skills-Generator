@@ -265,3 +265,11 @@ def test_closing_handoff_joins_the_activity_of_the_same_role(methodology):
     assert "Avvisare il Quality Engineer" not in skills
     assert len(skills["Registrare il reclamo"].elements) == 3
     assert {"Inoltrare la segnalazione", "Avviare il contenimento", "Informare l'AD"} <= set(skills)
+
+
+def test_document_codes_are_not_numbers_and_italian_revisions_are_versions(methodology):
+    from skillsgen.extraction.quality import _numbers
+
+    assert _numbers("vedi SOP-QUA-004 e IO-QUA-011 nei 3 stabilimenti") == {"3"}
+    text = (SOP.parent / "SOP-QUA-004_rev2.0.md").read_text(encoding="utf-8")
+    assert identify_document(text, methodology).version == "2.0"  # "revisione 2.0", not the replaced 1.3
