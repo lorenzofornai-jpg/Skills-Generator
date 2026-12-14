@@ -85,6 +85,7 @@ class Section(enum.StrEnum):
     RELATED = "related"
     RESOURCES = "resources"
     GLOSSARY = "glossary"
+    SUPERSEDED = "superseded"  # rules the source declares abolished: kept apart, never applied
 
 
 class ElementStatus(enum.StrEnum):
@@ -441,6 +442,19 @@ class LlmSettings(TenantScoped, Base):
     ollama_url: Mapped[str | None] = mapped_column(String(255))
     ollama_model: Mapped[str | None] = mapped_column(String(128))
     updated_by: Mapped[str] = mapped_column(String(128), default="")
+
+
+class BestPracticeReview(TenantScoped, Base):
+    """A comparison, asked for by a user, between Anthropic's skill authoring guide and the methodology."""
+
+    __tablename__ = "best_practice_review"
+
+    source_url: Mapped[str] = mapped_column(String(255))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    methodology_version: Mapped[str] = mapped_column(String(32))
+    changed: Mapped[bool] = mapped_column(Boolean, default=True)  # guide differs from the previous check
+    result: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    requested_by: Mapped[str] = mapped_column(String(128), default="")
 
 
 class McpCredential(Base):

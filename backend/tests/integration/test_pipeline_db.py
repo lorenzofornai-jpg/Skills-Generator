@@ -250,3 +250,48 @@ def test_move_process_with_its_branch_under_a_domain(tenant_session, methodology
     assert sk.primary_node.code == "C.01.01"
     ctx = store.process_context(sk.code)
     assert ctx["process"]["code"] == "C.01" and ctx["subprocess"]["code"] == "C.01.01"
+
+
+def test_best_practice_check_only_when_asked_and_remembers_the_guide(tenant_session, methodology):
+    from skillsgen.improvement import check_best_practices
+    from skillsgen.improvement.service import BestPracticeReport, latest_review
+
+    class OneAnswer:
+        def __init__(self):
+            self.prompts: list[str] = []
+
+        def structured(self, prompt, schema, **kw):
+            self.prompts.append(prompt)
+            return BestPracticeReport(
+                summary="Quasi allineata.",
+                proposals=[
+                    {
+                        "topic": "Descrizione",
+                        "guide_says": "terza persona",
+                        "app_does": "seconda",
+                        "change": "riscrivere",
+                        "where": "write_trigger",
+                    }
+                ],
+            )
+
+    tenant, open_session = tenant_session
+    guide = {"text": "# Skill authoring best practices\nKeep SKILL.md under 500 lines."}
+    llm = OneAnswer()
+    with open_session() as s:
+        first = check_best_practices(s, tenant, methodology, llm, "admin", fetch=lambda url: guide["text"])
+        assert (
+            first.first_check
+            and first.changed
+            and first.analysed
+            and first.proposals[0].where == "write_trigger"
+        )
+        assert "Keep SKILL.md under 500 lines." in llm.prompts[0] and methodology.version in llm.prompts[0]
+    with open_session() as s:  # same guide: not changed; without a model only the change is reported
+        again = check_best_practices(s, tenant, methodology, None, "admin", fetch=lambda url: guide["text"])
+        assert not again.changed and not again.analysed and not again.first_check
+    guide["text"] += "\nNew: test with every model."
+    with open_session() as s:
+        changed = check_best_practices(s, tenant, methodology, None, "admin", fetch=lambda url: guide["text"])
+        assert changed.changed
+        assert latest_review(s) == changed

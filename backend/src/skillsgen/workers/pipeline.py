@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from skillsgen.changesets import (
     ExistingElement,
     ExistingSkill,
+    OpType,
     ProposedChangeset,
     SourceContext,
     VersionContext,
@@ -23,6 +24,7 @@ from skillsgen.domain.models import (
     ElementSource,
     ElementStatus,
     SkillElement,
+    SkillType,
 )
 from skillsgen.domain.models import Chunk as ChunkRow
 from skillsgen.extraction import Extractor, ProgressCallback, extract_document
@@ -42,6 +44,7 @@ from skillsgen.methodology import Methodology
 from skillsgen.reconciliation import Adjudicator
 from skillsgen.skills import Composition, DraftSource, compose_skills
 from skillsgen.skills.composer import MetaWriter
+from skillsgen.skills.lint import best_practice_issues
 from skillsgen.skills.repository import active_nodes, active_skills
 from skillsgen.taxonomy import (
     Domain,
@@ -124,8 +127,33 @@ def propose(
         ),
         version=version,
     )
-    changeset.notes = taxonomy.notes + quality.notes()
+    changeset.notes = (
+        taxonomy.notes + quality.notes() + _best_practice_notes(composition, changeset, methodology)
+    )
     return composition, taxonomy, changeset
+
+
+def _best_practice_notes(
+    composition: Composition, changeset: ProposedChangeset, methodology: Methodology
+) -> list[str]:
+    """One note per new skill that departs from the skill authoring best practices."""
+    new_refs = {op.target_ref for op in changeset.operations if op.op_type is OpType.CREATE_SKILL}
+    notes = []
+    for skill in composition.skills:
+        if skill.ref not in new_refs:
+            continue
+        issues = best_practice_issues(
+            title=skill.title,
+            name=skill.name,
+            description=skill.trigger_description,
+            trigger_tests=skill.trigger_tests,
+            elements=[(e.section, e.text) for e in skill.elements],
+            methodology=methodology,
+            composite=skill.type is SkillType.COMPOSITE,
+        )
+        if issues:
+            notes.append(f"Best practice, «{skill.title}»: " + "; ".join(issues))
+    return notes
 
 
 def dry_run(

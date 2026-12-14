@@ -13,6 +13,7 @@ export const SECTION_LABELS: Record<string, string> = {
   related: "Skill collegate",
   resources: "Risorse",
   glossary: "Glossario",
+  superseded: "Regole superate (non più valide)",
 };
 
 export const STATUS_LABELS: Record<string, string> = {

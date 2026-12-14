@@ -36,6 +36,12 @@ Regole:
   Usa **la stessa formulazione** per tutti gli elementi della stessa attività. Le attività già usate in
   questo documento sono:
   {{known_activities}}
+- Una regola, soglia o prassi che il documento dichiara **abolita, sostituita o non più valida** va nella
+  sezione `superseded` (kind `rule`), scritta come "Non più valida: …" e con la regola che la sostituisce se
+  il testo la indica. Non va mai in `rules`: un agente non deve applicarla. (ESEMPIO: "la vecchia soglia di
+  2 ore per la prenotazione non vale più" → `superseded`.)
+- Un esempio, un caso passato o un aneddoto citato per spiegare (ESEMPIO: "l'anno scorso una riunione
+  saltata è costata…") non è una regola: non estrarlo.
 - `scope: process` per ciò che vale per l'intero processo e non per una singola attività:
   - principi e regole trasversali (ESEMPIO: "le sale si prenotano solo dal portale");
   - perimetro e ambito di applicazione del documento (a chi e a cosa si applica, categorie escluse);

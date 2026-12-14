@@ -19,7 +19,7 @@ from rapidfuzz import fuzz
 from skillsgen.domain.models import Section, SkillType
 from skillsgen.methodology import Methodology
 from skillsgen.skills import Composition, DraftElement, SkillDraft, slugify
-from skillsgen.skills.composer import PROCESS_ACTIVITY, MetaWriter, _default_meta, _flow_position
+from skillsgen.skills.composer import PROCESS_ACTIVITY, MetaWriter, _flow_position, default_meta_for
 from skillsgen.taxonomy.planner import (
     Domain,
     ExistingSubprocess,
@@ -226,7 +226,7 @@ def propose_taxonomy(
 ) -> tuple[Composition, TaxonomyProposal]:
     existing = existing or ExistingTaxonomy()
     planner = planner or HeuristicPlanner()
-    write_meta = write_meta or _default_meta
+    write_meta = write_meta or default_meta_for(methodology)
     threshold = int(methodology.composition.get("activity_merge_threshold", 88))
     process_node, process_hit, notes = _process_node(composition, existing, planner, threshold)
     nodes = [process_node]

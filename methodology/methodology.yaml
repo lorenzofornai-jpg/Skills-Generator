@@ -1,6 +1,6 @@
 # Default methodology (seed of the MethodologyVersion registry).
 # Everything that depends on "current best practice" lives here, not in code. See docs/adr/0003.
-version: "1.6.0"
+version: "1.7.0"
 language: it
 
 skill:
@@ -16,6 +16,8 @@ skill:
     - {id: related, heading: "Skill collegate"}
     - {id: resources, heading: "Risorse"}
     - {id: glossary, heading: "Glossario"}
+    # rules the document declares abolished or replaced: kept apart so no agent applies them
+    - {id: superseded, heading: "Regole superate (non più valide)"}
   required_sections:
     procedural: [scope, prerequisites, procedure, outputs]
     decisional: [scope, rules]
@@ -237,7 +239,33 @@ mcp:
       get_applicable_rules con i fatti del caso; se mancano fatti, chiedili. 4) Rispetta i passi in ordine e
       cita il codice della skill. 5) Alla fine chiama report_skill_outcome con l'esito e le informazioni mancanti.
 
+# Anthropic's skill authoring best practices, as checks run on every new skill (notes shown in Review).
+# Update this block (and the prompts) when the guide changes: "Verifica best practice" in Miglioramento
+# compares the guide with this block and proposes the changes.
+best_practices:
+  source_url: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
+  name_max_chars: 64
+  name_reserved_words: [anthropic, claude]
+  description_max_chars: 1024
+  # the description is injected into the system prompt: third person, never addressed to the reader
+  description_second_person: ["usa questa skill", "use this skill", "puoi ", "devi ", "you can", "you should"]
+  # it must say when to use the skill, not only what it does
+  description_when_markers: [quando, "si usa", "da usare", "when", "use it"]
+  body_max_lines: 500
+  min_trigger_tests: 3
+  # time-sensitive content goes stale: flagged for review (years, "entro il 31 marzo", "dal 1° febbraio")
+  time_sensitive_patterns:
+    - '\b20\d\d\b'
+    - '\b(?:dal|entro il|fino al|prima del|dopo il)\s+\d{1,2}°?\s+(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b'
+    - '\b(?:before|after|until|from)\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)\b'
+  # descriptions used when the language model cannot write one (third person, what + when)
+  default_trigger_activity: "Guida l'attività «{activity}» del processo {process}. Da usare quando si deve {activity_lower}."
+  default_trigger_process: >-
+    Dà la visione d'insieme del processo {process}: fasi, skill da eseguire, regole trasversali, ruoli e
+    glossario. Da usare per orientarsi nel processo o per scegliere la skill di una fase.
+
 prompts:
+  review_best_practices: prompts/review_best_practices.md
   extract_elements: prompts/extract_elements.md
   adjudicate_match: prompts/adjudicate_match.md
   name_node: prompts/name_node.md

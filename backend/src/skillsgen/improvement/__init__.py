@@ -1,1 +1,3 @@
-"""Self-improvement loop: telemetry, research, proposals, eval runner. Writes proposals only (ADR 0003)."""
+from skillsgen.improvement.service import BestPracticeProposal, BestPracticeResult, check_best_practices
+
+__all__ = ["BestPracticeProposal", "BestPracticeResult", "check_best_practices"]

@@ -48,6 +48,7 @@ class Methodology(BaseModel):
     models: dict[str, str]
     mcp: McpSpec
     prompts: dict[str, str]
+    best_practices: dict[str, Any] = Field(default_factory=dict)
     base_dir: Path | None = None
 
     def prompt(self, name: str) -> str:
