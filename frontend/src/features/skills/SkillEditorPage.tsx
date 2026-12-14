@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, type Element, type Section, type SkillDetail } from "../../api";
 import {
   Badge,
@@ -313,6 +313,7 @@ function MetadataPanel({ detail }: { detail: SkillDetail }) {
 
 export function SkillEditorPage() {
   const { code = "" } = useParams();
+  const qc = useQueryClient();
   const [tab, setTab] = useState<"editor" | "md" | "versions">("editor");
   const [version, setVersion] = useState<string | null>(null);
   const detail = useQuery({
@@ -324,6 +325,15 @@ export function SkillEditorPage() {
     queryFn: api.methodology,
     staleTime: Infinity,
   });
+  const navigate = useNavigate();
+  const removeSkill = useMutation({
+    mutationFn: () => api.deleteSkill(code),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["skills"] });
+      qc.invalidateQueries({ queryKey: ["taxonomy"] });
+      navigate("/skills");
+    },
+  });
   const versionMd = useQuery({
     queryKey: ["skill-version", code, version],
     queryFn: () => api.skillVersion(code, version!),
@@ -333,6 +343,20 @@ export function SkillEditorPage() {
   if (detail.isLoading) return <Loading />;
   if (!detail.data)
     return <ErrorBox error={detail.error ?? t("Skill non trovata")} />;
+  const askDelete = () => {
+    if (
+      confirm(
+        t(
+          "Eliminare la skill {code} «{title}»? Sparisce da elenchi, ricerca, agenti ed export; le skill composite che la richiamano perdono quel passo. Lo storico resta.",
+          {
+            code: detail.data.document.code,
+            title: detail.data.document.title,
+          },
+        ),
+      )
+    )
+      removeSkill.mutate();
+  };
   const doc = detail.data.document;
   // sections in the methodology's order, headings in the interface language
   const sections = (
@@ -354,7 +378,19 @@ export function SkillEditorPage() {
             </Link>
           </>
         }
+        actions={
+          doc.status !== "deprecated" && (
+            <button
+              className="danger"
+              disabled={removeSkill.isPending}
+              onClick={askDelete}
+            >
+              {t("Elimina skill")}
+            </button>
+          )
+        }
       />
+      <ErrorBox error={removeSkill.error} />
       <div className="tabs">
         <button
           className={tab === "editor" ? "active" : ""}

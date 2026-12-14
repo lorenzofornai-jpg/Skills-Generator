@@ -82,6 +82,11 @@ di supporto, di governo, distinti per cliente finale). Ogni documento caricato d
 dominio più adatto; se ha molte attività, l'app propone dei sottoprocessi, ciascuno con una skill composita.
 Tutto passa dalla Revisione. Un nodo si può spostare con tutto il suo ramo sotto un altro padre (pannello del
 nodo, «Sposta»): gli ID restano, i codici si ricalcolano e i vecchi codici restano validi come alias.
+Nodi e skills si possono eliminare (pannello del nodo, «Elimina nodo»; editor della skill, «Elimina skill»):
+l'eliminazione non cancella nulla dal database. Il ramo e le sue skills spariscono da elenchi, ricerca, agenti
+ed export, lo storico resta e i codici non vengono riassegnati; le skill composite che richiamavano una skill
+eliminata perdono quel passo con una nuova versione. Un nuovo caricamento dello stesso documento può
+riproporre in revisione ciò che era stato eliminato.
 
 ### Caricare un documento (CLI)
 

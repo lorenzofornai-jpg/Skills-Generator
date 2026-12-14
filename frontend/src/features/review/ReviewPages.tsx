@@ -134,6 +134,9 @@ const OP_LABELS: Record<string, string> = {
   flag_conflict: "conflitto",
   update_skill: "metadati",
   rename_node: "rinomina",
+  move_node: "spostamento",
+  deprecate_node: "eliminazione",
+  deprecate_skill: "eliminazione",
 };
 
 type Candidate = {

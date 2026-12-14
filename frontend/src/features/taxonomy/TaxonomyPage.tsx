@@ -256,6 +256,68 @@ function AddDomain() {
   );
 }
 
+function DeleteNode({
+  node,
+  nodes,
+  onDeleted,
+}: {
+  node: TaxonomyNode;
+  nodes: TaxonomyNode[];
+  onDeleted: () => void;
+}) {
+  const invalidate = useInvalidate();
+  const branch = nodes.filter(
+    (n) => n.path === node.path || n.path.startsWith(node.path + "."),
+  );
+  const skills = branch.reduce((sum, n) => sum + n.skills, 0);
+  const remove = useMutation({
+    mutationFn: () => api.deleteNode(node.code),
+    onSuccess: () => {
+      invalidate();
+      onDeleted();
+    },
+  });
+  const ask = () => {
+    const what = t("Eliminare «{name}» ({code})?", {
+      name: node.name,
+      code: node.code,
+    });
+    const branchNote =
+      branch.length > 1 || skills > 0
+        ? " " +
+          t(
+            "Insieme al nodo vengono eliminati {nodes} nodi figli e {skills} skills del ramo.",
+            {
+              nodes: branch.length - 1,
+              skills,
+            },
+          )
+        : "";
+    const keep =
+      " " + t("Lo storico resta e i codici non vengono riassegnati.");
+    if (confirm(what + branchNote + keep)) remove.mutate();
+  };
+  return (
+    <>
+      <h3 style={{ marginTop: 16 }}>{t("Elimina")}</h3>
+      <div className="row" style={{ gap: 8, alignItems: "center" }}>
+        <button className="danger" disabled={remove.isPending} onClick={ask}>
+          {t("Elimina nodo")}
+        </button>
+        <span className="small muted">
+          {branch.length > 1 || skills > 0
+            ? t("Elimina anche {nodes} nodi figli e {skills} skills.", {
+                nodes: branch.length - 1,
+                skills,
+              })
+            : t("Il nodo è vuoto.")}
+        </span>
+      </div>
+      <ErrorBox error={remove.error} />
+    </>
+  );
+}
+
 function MoveNode({
   node,
   nodes,
@@ -391,6 +453,7 @@ function NodePanel({
         )}
       </p>
       <MoveNode node={node} nodes={nodes} onMoved={onMoved} />
+      <DeleteNode node={node} nodes={nodes} onDeleted={() => onMoved("")} />
       <h3 style={{ marginTop: 16 }}>{t("Skills nel ramo")}</h3>
       {skills.data?.length ? (
         <table>

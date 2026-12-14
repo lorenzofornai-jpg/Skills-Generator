@@ -295,3 +295,58 @@ def test_best_practice_check_only_when_asked_and_remembers_the_guide(tenant_sess
         changed = check_best_practices(s, tenant, methodology, None, "admin", fetch=lambda url: guide["text"])
         assert changed.changed
         assert latest_review(s) == changed
+
+
+def test_delete_skill_and_node_keep_history(tenant_session, methodology):
+    from skillsgen.changesets import create_domain, delete_node, delete_skill
+    from skillsgen.domain.models import ElementStatus, Skill, SkillElement, SkillStatus, TaxonomyNode
+    from skillsgen.workers.pipeline import load_existing
+
+    tenant, open_session = tenant_session
+    m = methodology.model_copy(update={"taxonomy": {**methodology.taxonomy, "subprocess_min_skills": 2}})
+    golden = GoldenExtractor(GOLDEN / "POL-PROC-001_rev2.0.yaml")
+    with open_session() as s:
+        for d in m.taxonomy["default_domains"]:
+            create_domain(s, tenant, d["code"], d["name"], d["description"], m, "admin")
+        result = ingest(
+            s,
+            tenant,
+            (SAMPLES / "POL-PROC-001_rev2.0.md").read_text(),
+            "POL-PROC-001_rev2.0.md",
+            golden,
+            m,
+            mapping_meta_writer(golden.metadata),
+            planner=GroupingPlanner(),
+        )
+        apply_changeset(s, result.changeset, m, approve_all=True)
+        by_title = {k.title: k for k in s.scalars(select(Skill))}
+        selection = by_title["Selezionare fornitore"].code
+        group = by_title["Gestire i fornitori"]
+        group_version = group.version
+
+    with open_session() as s:  # a skill invoked by a composite: the composite loses that step
+        result = delete_skill(s, tenant, selection, m, "admin")
+        assert result.updated_skills == [group.code]
+        with pytest.raises(ValueError, match="già eliminata"):
+            delete_skill(s, tenant, selection, m, "admin")
+
+    with open_session() as s:
+        skill = s.scalar(select(Skill).where(Skill.code == selection))
+        assert skill.status is SkillStatus.DEPRECATED  # still there: history kept
+        group = s.scalar(select(Skill).where(Skill.code == group.code))
+        assert group.version != group_version
+        steps = s.scalars(select(SkillElement).where(SkillElement.skill_id == group.id)).all()
+        invoke = [e for e in steps if (e.structured or {}).get("invoke_skill") == selection]
+        assert invoke and all(e.status is ElementStatus.DEPRECATED for e in invoke)
+        assert selection not in {k.code for k in load_existing(s).skills}
+
+    store = PostgresSkillStore(open_session, methodology=m)
+    assert store.get(selection) is None or store.get(selection).status.value == "deprecated"
+    assert selection not in {c.code for c in store.search("selezionare fornitore", top_k=20)}
+
+    with open_session() as s:  # the process with its whole branch
+        delete_node(s, tenant, "S.01", m, "admin")
+    with open_session() as s:
+        nodes = {n.code: n.status.value for n in s.scalars(select(TaxonomyNode))}
+        assert nodes["S.01"] == nodes["S.01.01"] == "deprecated" and nodes["S"] == "active"
+        assert all(k.status is SkillStatus.DEPRECATED for k in s.scalars(select(Skill)))

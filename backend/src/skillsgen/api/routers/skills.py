@@ -12,6 +12,7 @@ from skillsgen.changesets import (
     ApplyResult,
     NotFoundError,
     add_element,
+    delete_skill,
     deprecate_element,
     edit_element,
     edit_skill,
@@ -120,7 +121,7 @@ def list_skills(
         select(Skill, TaxonomyNode.code, TaxonomyNode.name, TaxonomyNode.path)
         .outerjoin(SkillNodeLink, (SkillNodeLink.skill_id == Skill.id) & (SkillNodeLink.role == "primary"))
         .outerjoin(TaxonomyNode, TaxonomyNode.id == SkillNodeLink.node_id)
-        .where(Skill.merged_into_id.is_(None))
+        .where(Skill.merged_into_id.is_(None), Skill.status != SkillStatus.DEPRECATED)
         .order_by(Skill.code)
     ).all()
     if node:
@@ -280,3 +281,17 @@ def delete_element(
     code: str, key: str, session: SessionDep, tenant: TenantDep, m: MethodologyDep, user: UserDep
 ) -> EditResult:
     return _edited(session, code, _call(deprecate_element, session, tenant, code, key, m, user))
+
+
+class DeleteResult(BaseModel):
+    deleted: str
+    updated_skills: list[str]  # composites that lost the step invoking it
+
+
+@router.delete("/{code}", response_model=DeleteResult)
+def delete_skill_route(
+    code: str, session: SessionDep, tenant: TenantDep, m: MethodologyDep, user: UserDep
+) -> DeleteResult:
+    """Delete a skill: hidden from lists, search, MCP and export; history kept; code never reused."""
+    result = _call(delete_skill, session, tenant, code, m, user)
+    return DeleteResult(deleted=code, updated_skills=result.updated_skills)

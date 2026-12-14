@@ -504,6 +504,13 @@ export const api = {
     request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, { name }),
   patchNode: (code: string, body: { name?: string; description?: string }) =>
     request<TaxonomyNode>("PATCH", `/api/taxonomy/${code}`, body),
+  deleteNode: (code: string) =>
+    request<string>("DELETE", `/api/taxonomy/${code}`),
+  deleteSkill: (code: string) =>
+    request<{ deleted: string; updated_skills: string[] }>(
+      "DELETE",
+      `/api/skills/${code}`,
+    ),
   moveNode: (code: string, parentCode: string | null) =>
     request<TaxonomyNode>("POST", `/api/taxonomy/${code}/move`, {
       parent_code: parentCode,

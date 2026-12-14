@@ -15,10 +15,12 @@ from skillsgen.domain.models import (
     ChangesetOrigin,
     Decision,
     ElementStatus,
+    NodeStatus,
     Risk,
     Section,
     Skill,
     SkillElement,
+    SkillStatus,
     TaxonomyNode,
 )
 from skillsgen.methodology import Methodology
@@ -268,3 +270,41 @@ def move_node(
     result = _run(session, tenant_id, m, user, f"{node_code}: spostato sotto {target}", op)
     session.refresh(node)
     return result, node.code
+
+
+def delete_skill(session: Session, tenant_id: UUID, code: str, m: Methodology, user: str) -> ApplyResult:
+    """Delete a skill (never erased: history and code stay, it is hidden everywhere)."""
+    skill = _skill(session, code)
+    if skill.status is SkillStatus.DEPRECATED:
+        raise ValueError(f"La skill {code} è già eliminata")
+    op = ProposedOperation(
+        seq=1,
+        op_type=OpType.DEPRECATE_SKILL,
+        target_type="skill",
+        target_id=skill.id,
+        payload={},
+        before={"status": skill.status.value, "title": skill.title},
+        risk=Risk.LOW,
+        confidence=1.0,
+        rationale="Eliminazione manuale (lo storico resta)",
+    )
+    return _run(session, tenant_id, m, user, f"{code}: eliminata «{skill.title}»", op)
+
+
+def delete_node(session: Session, tenant_id: UUID, code: str, m: Methodology, user: str) -> ApplyResult:
+    """Delete a node with its whole branch and the skills that live there (history stays)."""
+    node = session.scalar(select(TaxonomyNode).where(TaxonomyNode.code == code))
+    if node is None or node.status is not NodeStatus.ACTIVE:
+        raise NotFoundError(f"Node {code} not found")
+    op = ProposedOperation(
+        seq=1,
+        op_type=OpType.DEPRECATE_NODE,
+        target_type="node",
+        target_id=node.id,
+        payload={},
+        before={"name": node.name, "code": node.code},
+        risk=Risk.LOW,
+        confidence=1.0,
+        rationale="Eliminazione manuale del ramo (lo storico resta)",
+    )
+    return _run(session, tenant_id, m, user, f"{code}: eliminato «{node.name}» con il suo ramo", op)

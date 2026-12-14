@@ -179,6 +179,8 @@ export const EN: Record<string, string> = {
   conflitto: "conflict",
   metadati: "metadata",
   rinomina: "rename",
+  spostamento: "move",
+  eliminazione: "deletion",
 
   // settings
   "Nessun modello configurato": "No model configured",
@@ -383,6 +385,25 @@ export const EN: Record<string, string> = {
   Processo: "Process",
   Sottoprocesso: "Sub-process",
 
+  // delete
+  Elimina: "Delete",
+  "Elimina nodo": "Delete node",
+  "Elimina skill": "Delete skill",
+  "Il nodo è vuoto.": "The node is empty.",
+  "Elimina anche {nodes} nodi figli e {skills} skills.":
+    "Also deletes {nodes} child nodes and {skills} skills.",
+  "Eliminare «{name}» ({code})?": "Delete “{name}” ({code})?",
+  "Insieme al nodo vengono eliminati {nodes} nodi figli e {skills} skills del ramo.":
+    "Together with the node, {nodes} child nodes and {skills} skills of the branch are deleted.",
+  "Lo storico resta e i codici non vengono riassegnati.":
+    "The history stays and the codes are never reused.",
+  "Eliminare la skill {code} «{title}»? Sparisce da elenchi, ricerca, agenti ed export; le skill composite che la richiamano perdono quel passo. Lo storico resta.":
+    "Delete skill {code} “{title}”? It disappears from lists, search, agents and export; composite skills that invoke it lose that step. The history stays.",
+  "Eliminazione manuale (lo storico resta)":
+    "Manual deletion (the history stays)",
+  "Eliminazione manuale del ramo (lo storico resta)":
+    "Manual deletion of the branch (the history stays)",
+
   // improvement
   "Regole superate (non più valide)": "Superseded rules (no longer valid)",
   "Verifica del {date}": "Check of {date}",
@@ -474,8 +495,17 @@ export const EN_SERVER: [RegExp, string][] = [
   [/(\d+) elementi obsoleti/g, "$1 obsolete elements"],
   [/(\d+) aggiornamenti di fonte/g, "$1 source updates"],
   [/(\d+) modifiche\b/g, "$1 changes"],
+  [/^(\S+): eliminata «(.*)»$/, "$1: deleted “$2”"],
+  [
+    /^(\S+): eliminato «(.*)» con il suo ramo$/,
+    "$1: deleted “$2” with its branch",
+  ],
+  [/^La skill (\S+) è già eliminata$/, "Skill $1 is already deleted"],
   // review labels
   [/^Nuovo nodo «(.*)»$/, "New node “$1”"],
+  [/^Sposta «(.*)»$/, "Move “$1”"],
+  [/^Elimina «(.*)»$/, "Delete “$1”"],
+  [/^Elimina la skill$/, "Delete the skill"],
   [/^Nuova skill «(.*)» \((\w+)\)$/, "New skill “$1” ($2)"],
   [/^Rinomina (\S*) in «(.*)»$/, "Rename $1 to “$2”"],
   [/^Conflitto su /, "Conflict on "],

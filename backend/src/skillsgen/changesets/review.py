@@ -141,6 +141,13 @@ def changeset_detail(session: Session, cs_id: UUID) -> ChangesetDetail | None:
         elif op.op_type == "rename_node":
             node = session.get(TaxonomyNode, op.target_id) if op.target_id else None
             group, label = "Tassonomia", f"Rinomina {node.code if node else ''} in «{p['name']}»"
+        elif op.op_type in ("move_node", "deprecate_node", "update_node"):
+            node = session.get(TaxonomyNode, op.target_id) if op.target_id else None
+            name = (op.before or {}).get("name") or (node.name if node else "?")
+            verb = {"move_node": "Sposta", "deprecate_node": "Elimina", "update_node": "Modifica"}[op.op_type]
+            group, label = "Tassonomia", f"{verb} «{name}»"
+        elif op.op_type == "deprecate_skill":
+            group, label = skill_title(op.target_id), "Elimina la skill"
         elif op.op_type == "create_skill":
             group, label = p["title"], f"Nuova skill «{p['title']}» ({p['type']})"
         elif op.op_type == "update_skill":

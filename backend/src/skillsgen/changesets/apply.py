@@ -492,6 +492,56 @@ class _Applier:
             node.locked_fields = sorted(set(node.locked_fields or []) | {"parent"})
         self.s.flush()
 
+    def deprecate_skill(self, op: Operation) -> None:
+        """Delete a skill without erasing it: it disappears from lists, search, MCP and export; its versions
+        stay for audit. Composites that invoked it lose that step (and get a new version)."""
+        assert op.target_id is not None
+        skill = self.s.get(Skill, op.target_id)
+        if skill is None:
+            raise ValueError("Skill not found")
+        self._retire_skill(skill)
+
+    def _retire_skill(self, skill: Skill) -> None:
+        skill.status = SkillStatus.DEPRECATED
+        skill.embedding = None
+        self.touched.pop(skill.id, None)
+        invoking = self.s.scalars(
+            select(SkillElement).where(
+                SkillElement.status == ElementStatus.ACTIVE,
+                SkillElement.skill_id != skill.id,
+                SkillElement.structured["invoke_skill"].astext == skill.code,
+            )
+        )
+        for element in invoking:
+            element.status = ElementStatus.DEPRECATED
+            self.touched.setdefault(element.skill_id, set()).add("step")
+        self.s.flush()
+
+    def deprecate_node(self, op: Operation) -> None:
+        """Delete a node with its whole branch: nodes and the skills that live there leave the taxonomy.
+        Ids, codes and history stay (codes are never handed out again)."""
+        assert op.target_id is not None
+        node = self.s.get(TaxonomyNode, op.target_id)
+        if node is None:
+            raise ValueError("Node not found")
+        branch = [
+            n
+            for n in self.s.scalars(select(TaxonomyNode).where(TaxonomyNode.status == NodeStatus.ACTIVE))
+            if n.id == node.id or n.path.startswith(node.path + ".")
+        ]
+        ids = {n.id for n in branch}
+        skills = self.s.scalars(
+            select(Skill)
+            .join(SkillNodeLink, SkillNodeLink.skill_id == Skill.id)
+            .where(SkillNodeLink.node_id.in_(ids), SkillNodeLink.role == "primary")
+            .where(Skill.status != SkillStatus.DEPRECATED)
+        ).all()
+        for skill in skills:
+            self._retire_skill(skill)
+        for n in branch:
+            n.status = NodeStatus.DEPRECATED
+        self.s.flush()
+
     # ---------------------------------------------------------------- publish
 
     def publish(self, result: ApplyResult) -> None:
@@ -533,6 +583,8 @@ HANDLERS = {
     OpType.RENAME_NODE: _Applier.rename_node,
     OpType.UPDATE_NODE: _Applier.update_node,
     OpType.MOVE_NODE: _Applier.move_node,
+    OpType.DEPRECATE_NODE: _Applier.deprecate_node,
+    OpType.DEPRECATE_SKILL: _Applier.deprecate_skill,
 }
 
 

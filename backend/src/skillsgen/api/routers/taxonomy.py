@@ -8,11 +8,12 @@ from skillsgen.api.deps import MethodologyDep, SessionDep, TenantDep, UserDep
 from skillsgen.changesets import (
     NotFoundError,
     create_domain,
+    delete_node,
     move_node,
     rename_node,
     update_node_description,
 )
-from skillsgen.domain.models import NodeAlias, NodeStatus, SkillNodeLink, TaxonomyNode
+from skillsgen.domain.models import NodeAlias, NodeStatus, Skill, SkillNodeLink, SkillStatus, TaxonomyNode
 
 router = APIRouter(prefix="/api/taxonomy", tags=["taxonomy"])
 
@@ -64,7 +65,12 @@ def list_nodes(session: SessionDep) -> list[NodeOut]:
     nodes = sorted(nodes, key=lambda n: (root_rank.get(n.path.split(".")[0], len(roots)), n.path))
     codes = {n.id: n.code for n in nodes}
     skills = dict(
-        session.execute(select(SkillNodeLink.node_id, func.count()).group_by(SkillNodeLink.node_id)).all()
+        session.execute(
+            select(SkillNodeLink.node_id, func.count())
+            .join(Skill, Skill.id == SkillNodeLink.skill_id)
+            .where(Skill.status != SkillStatus.DEPRECATED)
+            .group_by(SkillNodeLink.node_id)
+        ).all()
     )
     aliases: dict[object, list[str]] = {}
     for node_id, alias in session.execute(select(NodeAlias.node_id, NodeAlias.alias)).all():
@@ -130,3 +136,14 @@ def post_move(
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     return next(n for n in list_nodes(session) if n.code == new_code)
+
+
+@router.delete("/{code}", status_code=204)
+def delete_node_route(
+    code: str, session: SessionDep, tenant: TenantDep, m: MethodologyDep, user: UserDep
+) -> None:
+    """Delete a node, its branch and the skills that live there (history kept, codes never reused)."""
+    try:
+        delete_node(session, tenant, code, m, user)
+    except NotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc

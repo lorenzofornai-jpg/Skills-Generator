@@ -14,6 +14,7 @@ from skillsgen.domain.models import (
     SkillElement,
     SkillNodeLink,
     SkillResource,
+    SkillStatus,
     TaxonomyNode,
 )
 from skillsgen.domain.schemas import Element, NodeRef, SkillDocument, SourceRef
@@ -96,7 +97,9 @@ def load_skill_document(session: Session, skill: Skill) -> SkillDocument:
 def active_skills(session: Session) -> list[Skill]:
     return list(
         session.scalars(
-            select(Skill).where(Skill.merged_into_id.is_(None)).options(selectinload(Skill.node_links))
+            select(Skill)
+            .where(Skill.merged_into_id.is_(None), Skill.status != SkillStatus.DEPRECATED)
+            .options(selectinload(Skill.node_links))
         )
     )
 

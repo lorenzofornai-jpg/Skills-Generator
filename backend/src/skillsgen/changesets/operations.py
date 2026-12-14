@@ -11,13 +11,14 @@ class OpType(StrEnum):
     MOVE_NODE = "move_node"  # change parent and level; id unchanged
     MERGE_NODES = "merge_nodes"  # source gets status=merged + merged_into_id (redirect)
     SPLIT_NODE = "split_node"
-    DEPRECATE_NODE = "deprecate_node"
+    DEPRECATE_NODE = "deprecate_node"  # "delete": the node and its branch leave the taxonomy, ids kept
     # skills
     CREATE_SKILL = "create_skill"
     UPDATE_SKILL = "update_skill"
     LINK_SKILL_NODE = "link_skill_node"
     MERGE_SKILLS = "merge_skills"
     SPLIT_SKILL = "split_skill"
+    DEPRECATE_SKILL = "deprecate_skill"  # "delete": hidden everywhere, history kept, code never reused
     # elements
     ADD_ELEMENT = "add_element"
     UPDATE_ELEMENT = "update_element"
