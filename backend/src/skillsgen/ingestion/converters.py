@@ -1,6 +1,6 @@
 """Convert source files to markdown before chunking.
 
-Markdown and text pass through. DOCX, PPTX and PDF use light converters (python-docx, python-pptx, pypdf:
+Markdown and text pass through. DOCX, PPTX and PDF use light converters (python-docx, python-pptx, pdfplumber:
 a few MB, no machine-learning stack), which keep headings, lists and tables. Docling (optional extra
 `parsing`, which pulls in PyTorch and several GB) is used instead when installed and enabled with
 SKILLSGEN_USE_DOCLING=1: it reads scanned PDFs and complex layouts better.
@@ -127,24 +127,97 @@ def pptx_to_markdown(path: Path) -> str:
 
 
 def pdf_to_markdown(path: Path) -> str:
-    """Text of each page. Numbered lines like "3.2 Approvals" become headings so chunking finds sections;
-    tables come out as plain text (scanned PDFs need Docling)."""
+    """Rebuild the structure a PDF has lost: headings from font size and weight (larger than the body text,
+    or a short line all in bold), paragraphs from vertical gaps, page headers and footers dropped.
+    Scanned PDFs have no text layer: they need Docling (OCR)."""
     try:
-        from pypdf import PdfReader
+        import pdfplumber
     except ImportError as exc:
-        raise UnsupportedFormatError(".pdf needs pypdf: pip install pypdf") from exc
-    lines: list[str] = []
-    for page in PdfReader(str(path)).pages:
-        for raw in (page.extract_text() or "").splitlines():
-            line = raw.strip()
-            if not line:
-                continue
-            m = re.match(r"^(\d+(?:\.\d+){0,3})\.?\s+([A-ZÀ-Ü][^.!?]{2,80})$", line)
-            if m:
-                lines.append("\n" + "#" * (m.group(1).count(".") + 2) + " " + line + "\n")
-            else:
-                lines.append(line)
-    text = "\n".join(lines)
-    if not text.strip():
+        raise UnsupportedFormatError(".pdf needs pdfplumber: pip install pdfplumber") from exc
+
+    lines: list[dict[str, Any]] = []  # text, size, bold, top, gap, page
+    with pdfplumber.open(str(path)) as pdf:
+        for page_no, page in enumerate(pdf.pages):
+            previous_bottom = None
+            for line in page.extract_text_lines(keep_blank_chars=False):
+                chars = [c for c in line["chars"] if c["text"].strip()]
+                if not chars:
+                    continue
+                sizes: dict[float, int] = {}
+                for c in chars:
+                    sizes[round(c["size"], 1)] = sizes.get(round(c["size"], 1), 0) + 1
+                gap = 0.0 if previous_bottom is None else line["top"] - previous_bottom
+                lines.append(
+                    {
+                        "text": line["text"].strip(),
+                        "size": max(sizes, key=lambda k: sizes[k]),
+                        "bold": all("bold" in str(c.get("fontname", "")).lower() for c in chars),
+                        "gap": gap,
+                        "page": page_no,
+                    }
+                )
+                previous_bottom = line["bottom"]
+    if not lines:
         raise UnsupportedFormatError("The PDF has no text layer (scanned?): enable Docling to read it")
-    return text
+
+    # page headers and footers: the same short line on most pages (dates, URLs, page numbers)
+    pages = max(line["page"] for line in lines) + 1
+    if pages >= 3:
+
+        def key(text: str) -> str:
+            return re.sub(r"\d+", "#", text)
+
+        counts: dict[str, set[int]] = {}
+        for line in lines:
+            counts.setdefault(key(line["text"]), set()).add(line["page"])
+        repeated = {k for k, on in counts.items() if len(on) >= pages * 0.6 and len(k) < 120}
+        lines = [line for line in lines if key(line["text"]) not in repeated]
+
+    weight: dict[float, int] = {}
+    for line in lines:
+        weight[line["size"]] = weight.get(line["size"], 0) + len(line["text"])
+    body = max(weight, key=lambda k: weight[k])
+    heading_sizes = sorted({line["size"] for line in lines if line["size"] >= body * 1.15}, reverse=True)
+    gaps = sorted(line["gap"] for line in lines if line["gap"] > 0)
+    usual_gap = gaps[len(gaps) // 2] if gaps else 0.0
+
+    out: list[str] = []
+    paragraph: list[str] = []
+    last_heading: tuple[int, int] | None = None  # (level, index in out) to join wrapped titles
+
+    def flush() -> None:
+        if paragraph:
+            out.append(" ".join(paragraph))
+            paragraph.clear()
+
+    for line in lines:
+        text = line["text"]
+        level = None
+        if line["size"] in heading_sizes:
+            level = heading_sizes.index(line["size"]) + 1
+        elif (
+            line["bold"]
+            and line["size"] >= body * 0.95
+            and len(text) <= 90
+            and not text.endswith((".", ":", ";"))
+        ):
+            level = len(heading_sizes) + 1
+        elif (
+            re.match(r"^\d+(?:\.\d+){0,3}\.?\s+[A-ZÀ-Ü][^.!?]{2,80}$", text) and line["gap"] > usual_gap * 1.3
+        ):
+            level = text.split()[0].rstrip(".").count(".") + len(heading_sizes) + 1
+        if level is not None:
+            flush()
+            # a title wrapped on two lines: same level, right below the previous one
+            if last_heading and last_heading == (level, len(out) - 1) and line["gap"] <= line["size"]:
+                out[-1] += " " + text  # a title wrapped on two lines
+            else:
+                out.append("#" * min(level, 6) + " " + text)
+                last_heading = (level, len(out) - 1)
+            continue
+        if line["gap"] > usual_gap * 1.5 or re.match(r"^([-•▪◦*]|\d+[.)])\s", text):
+            flush()
+        paragraph.append(text)
+        last_heading = None
+    flush()
+    return "\n\n".join(out)

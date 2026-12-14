@@ -228,6 +228,15 @@ def propose_taxonomy(
     planner = planner or HeuristicPlanner()
     write_meta = write_meta or default_meta_for(methodology)
     threshold = int(methodology.composition.get("activity_merge_threshold", 88))
+    if not composition.skills:  # nothing extracted: no process to place (and no model call to make)
+        return composition, TaxonomyProposal(
+            nodes=[],
+            skill_node={},
+            notes=[
+                "Nessun elemento estratto da questo caricamento. Se è il primo caricamento del documento, "
+                "controlla che sia leggibile: un PDF scansionato (immagine) non contiene testo."
+            ],
+        )
     process_node, process_hit, notes = _process_node(composition, existing, planner, threshold)
     nodes = [process_node]
     composition = _name_process_composite(composition, process_node.name)

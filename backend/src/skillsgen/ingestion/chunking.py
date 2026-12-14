@@ -51,6 +51,9 @@ def chunk_markdown(text: str, methodology: Methodology) -> list[Chunk]:
         return len(body) <= metadata_max_chars and sum(lb in low for lb in metadata_labels) >= metadata_min
 
     max_chars = int(methodology.ingestion.get("max_chunk_chars", 6000))
+    # a document with no headings at all (plain text, a PDF that lost its structure) is all content:
+    # its "front matter" must not be skipped
+    has_headings = any(HEADING_RE.match(line.strip()) for line in text.splitlines())
 
     chunks: list[Chunk] = []
     stack: list[_Heading] = []
@@ -63,12 +66,12 @@ def chunk_markdown(text: str, methodology: Methodology) -> list[Chunk]:
         if not _has_content(body):
             return
         locator = current.locator if current else "§0"
-        title = current.title if current else "Front matter"
+        title = current.title if current else ("Front matter" if has_headings else "Testo")
         path = [h.title for h in stack] if current else []
         skipped = (
-            current is None
+            (current is None and has_headings)
             or any(any(h.title.lower().startswith(s) for s in skip_titles) for h in stack)
-            or (bool(metadata_labels) and is_metadata(f"{current.title}\n{body}"))
+            or (bool(metadata_labels) and is_metadata(f"{current.title if current else ''}\n{body}"))
         )
         for i, part in enumerate(_split(body, max_chars)):
             loc = locator if i == 0 else f"{locator}#{i + 1}"
@@ -106,15 +109,24 @@ def _has_content(body: str) -> bool:
 
 
 def _split(body: str, max_chars: int) -> list[str]:
+    """Paragraphs up to max_chars; a text without blank lines is split by lines, a single huge line by
+    sentences, so no chunk is ever far larger than the limit."""
     if len(body) <= max_chars:
         return [body]
+    units = body.split("\n\n")
+    if max(len(u) for u in units) > max_chars:
+        units = [piece for u in units for piece in (u.splitlines() if len(u) > max_chars else [u])]
+    if max(len(u) for u in units) > max_chars:
+        units = [
+            piece for u in units for piece in (re.split(r"(?<=[.!?;])\s+", u) if len(u) > max_chars else [u])
+        ]
     parts: list[str] = []
     current = ""
-    for para in body.split("\n\n"):
-        if current and len(current) + len(para) > max_chars:
+    for unit in units:
+        if current and len(current) + len(unit) > max_chars:
             parts.append(current.strip())
             current = ""
-        current += para + "\n\n"
+        current += unit + "\n\n"
     if current.strip():
         parts.append(current.strip())
     return parts
