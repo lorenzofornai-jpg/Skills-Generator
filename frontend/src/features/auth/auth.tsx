@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { ApiError, api, type Me, type Role } from "../../api";
 import { LangSwitch, t } from "../../i18n";
 import { ErrorBox, Loading } from "../../ui";
@@ -33,6 +34,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 /** Shows the first-run, login or the app, depending on who is signed in. */
 export function AuthGate({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const status = useQuery({
     queryKey: ["auth"],
     queryFn: api.authStatus,
@@ -55,6 +57,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return qc.refetchQueries({ queryKey: ["auth"] });
   };
   const signedIn = () => {
+    navigate("/uploads", { replace: true }); // every user starts from the uploads page
     void refresh();
   };
   if (setup_required) return <SetupPage onDone={signedIn} />;

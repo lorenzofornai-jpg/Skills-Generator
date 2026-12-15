@@ -51,7 +51,7 @@ function NewUser({ onDone }: { onDone: () => void }) {
     email: "",
     password: "",
   });
-  const [roles, setRoles] = useState<Role[]>(["ai_engineer"]);
+  const [roles, setRoles] = useState<Role[]>([]);
   const create = useMutation({
     mutationFn: () => api.createUser({ ...form, roles }),
     onSuccess: () => {
