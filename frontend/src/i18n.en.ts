@@ -404,6 +404,52 @@ export const EN: Record<string, string> = {
   "Eliminazione manuale del ramo (lo storico resta)":
     "Manual deletion of the branch (the history stays)",
 
+  // accounts
+  Accedi: "Sign in",
+  "Accesso…": "Signing in…",
+  "Nome utente": "User name",
+  Password: "Password",
+  "Primo accesso: crea l'amministratore":
+    "First access: create the administrator",
+  "Nessun utente esiste ancora. Il primo utente è amministratore e ha tutti i ruoli (AI Engineer, AI Approver, Amministratore): potrai poi creare gli altri utenti e cambiare i ruoli dalla pagina Utenti.":
+    "No users exist yet. The first user is an administrator with every role (AI Engineer, AI Approver, Administrator): you can then create the other users and change roles on the Users page.",
+  "Nome e cognome (firma delle modifiche)": "Full name (signs the changes)",
+  "Email (facoltativa)": "Email (optional)",
+  "Password (almeno 10 caratteri)": "Password (at least 10 characters)",
+  "Ripeti la password": "Repeat the password",
+  "Le due password non coincidono.": "The two passwords do not match.",
+  "Crea l'amministratore ed entra": "Create the administrator and sign in",
+  "AI Engineer": "AI Engineer",
+  "AI Approver": "AI Approver",
+  Amministratore: "Administrator",
+  Utenti: "Users",
+  Esci: "Sign out",
+  "nessun ruolo: sola lettura": "no role: read only",
+  "Prende in carico le skills, le rifinisce e ne propone la pubblicazione; carica documenti e decide in Revisione.":
+    "Takes skills in charge, refines them and proposes their publication; uploads documents and decides in Review.",
+  "Approva o respinge la pubblicazione delle skills proposte.":
+    "Approves or rejects the publication of proposed skills.",
+  "Gestisce impostazioni, modello linguistico, profili MCP e utenti.":
+    "Manages settings, language model, MCP profiles and users.",
+  "Nuovo utente": "New user",
+  "Nome e cognome": "Full name",
+  "Password iniziale (almeno 10 caratteri)":
+    "Initial password (at least 10 characters)",
+  "Comunica tu la password iniziale alla persona: potrà essere cambiata da un amministratore.":
+    "Give the initial password to the person yourself: an administrator can change it later.",
+  "Crea utente": "Create user",
+  "sei tu": "you",
+  "Salva ruoli": "Save roles",
+  "Nuova password": "New password",
+  Reimposta: "Reset",
+  "Chi usa l'app e con quali ruoli. Ogni modifica è firmata con il nome dell'utente.":
+    "Who uses the app and with which roles. Every change is signed with the user's name.",
+  Utente: "User",
+  Ruoli: "Roles",
+  "Ultimo accesso": "Last sign-in",
+  "Password e stato": "Password and status",
+  "Nessun utente.": "No users.",
+
   // improvement
   "Regole superate (non più valide)": "Superseded rules (no longer valid)",
   "Verifica del {date}": "Check of {date}",
@@ -501,6 +547,36 @@ export const EN_SERVER: [RegExp, string][] = [
     "$1: deleted “$2” with its branch",
   ],
   [/^La skill (\S+) è già eliminata$/, "Skill $1 is already deleted"],
+  [/^Serve il ruolo AI Engineer$/, "The AI Engineer role is needed"],
+  [/^Serve il ruolo AI Approver$/, "The AI Approver role is needed"],
+  [/^Serve il ruolo Amministratore$/, "The Administrator role is needed"],
+  [
+    /^Accesso richiesto: entra con il tuo utente$/,
+    "Sign-in needed: sign in with your user",
+  ],
+  [/^Nome utente o password non corretti$/, "Wrong user name or password"],
+  [
+    /^Troppi tentativi: riprova tra un minuto$/,
+    "Too many attempts: try again in a minute",
+  ],
+  [
+    /^La password deve avere almeno (\d+) caratteri$/,
+    "The password must have at least $1 characters",
+  ],
+  [/^Esiste già un utente (\S+)$/, "A user $1 already exists"],
+  [
+    /^Nome utente non valido.*/,
+    "Invalid user name: lower-case letters, digits and . _ @ - (at least 2 characters)",
+  ],
+  [/^Non puoi disattivare il tuo utente$/, "You cannot disable your own user"],
+  [
+    /^Serve almeno un amministratore attivo$/,
+    "At least one active administrator is needed",
+  ],
+  [
+    /^L'amministratore esiste già: entra con il tuo utente$/,
+    "The administrator already exists: sign in with your user",
+  ],
   // review labels
   [/^Nuovo nodo «(.*)»$/, "New node “$1”"],
   [/^Sposta «(.*)»$/, "Move “$1”"],

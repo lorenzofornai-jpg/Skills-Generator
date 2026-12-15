@@ -49,8 +49,10 @@ Tutte le tabelle hanno `id` (UUID), `tenant_id`, `created_at`, `updated_at`. Def
 
 Non ancora implementato: è il modello da rivedere prima dello sviluppo.
 
-- **User** / **Membership**: utente autenticato (OIDC) e ruolo nel tenant: `ai_engineer`, `ai_approver`,
-  `admin`. Impostazione del tenant: l'autore può approvare la propria proposta (sì/no).
+- **AppUser** (implementato, migrazione 0010): `username`, `display_name`, `email`, `password_hash`
+  (scrypt, account locali), `oidc_subject` (accesso aziendale, prossimo passo), `roles` (`ai_engineer`,
+  `ai_approver`, `admin`), `active`, `last_login_at`. Impostazione del tenant prevista: l'autore può approvare
+  la propria proposta (sì/no).
 - **Skill** (spazio di lavoro): si aggiungono `workspace_status` (draft · in_progress · proposed ·
   published · retired), `assignee_id`, `usage_execute`, `usage_validate_action`, `usage_validate_output`,
   `current_release_id`, `has_unpublished_changes`, `source_outdated` (la fonte ha cambiato regole della

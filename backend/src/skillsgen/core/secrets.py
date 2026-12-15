@@ -39,3 +39,8 @@ def decrypt(token: str) -> str | None:
         return _fernet().decrypt(token.encode()).decode()
     except InvalidToken:
         return None
+
+
+def signing_key() -> bytes:
+    """Key for signing session cookies, derived from the same secret (different purpose, different key)."""
+    return hashlib.sha256(b"session:" + _key_material()).digest()

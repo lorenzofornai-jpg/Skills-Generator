@@ -295,6 +295,10 @@ async function request<T>(
       ),
     );
   }
+  if (res.status === 401 && !url.startsWith("/api/auth/")) {
+    // the session expired or was revoked: show the login page
+    window.dispatchEvent(new Event("sg-unauthorized"));
+  }
   if (!res.ok) {
     // HTTP/2 has no status text: never show an empty error
     let detail =
@@ -368,7 +372,58 @@ export interface BestPracticeResult {
   proposals: BestPracticeProposal[];
 }
 
+export type Role = "ai_engineer" | "ai_approver" | "admin";
+
+export interface Me {
+  id: string | null;
+  username: string;
+  display_name: string;
+  roles: Role[];
+}
+
+export interface AuthStatus {
+  mode: "local" | "oidc" | "off";
+  setup_required: boolean;
+  user: Me | null;
+}
+
+export interface AppUser {
+  id: string;
+  username: string;
+  display_name: string;
+  email: string;
+  roles: Role[];
+  active: boolean;
+  last_login_at: string | null;
+}
+
+export interface UserInput {
+  username: string;
+  display_name: string;
+  email?: string;
+  password: string;
+  roles: Role[];
+}
+
+export type UserPatch = Partial<Omit<UserInput, "username">> & {
+  active?: boolean;
+};
+
 export const api = {
+  authStatus: () => request<AuthStatus>("GET", "/api/auth/status"),
+  login: (username: string, password: string) =>
+    request<Me>("POST", "/api/auth/login", { username, password }),
+  logout: () => request<string>("POST", "/api/auth/logout"),
+  setup: (body: {
+    username: string;
+    display_name: string;
+    email?: string;
+    password: string;
+  }) => request<Me>("POST", "/api/auth/setup", body),
+  users: () => request<AppUser[]>("GET", "/api/users"),
+  createUser: (body: UserInput) => request<AppUser>("POST", "/api/users", body),
+  patchUser: (id: string, body: UserPatch) =>
+    request<AppUser>("PATCH", `/api/users/${id}`, body),
   bestPractices: () =>
     request<BestPracticeResult | null>(
       "GET",

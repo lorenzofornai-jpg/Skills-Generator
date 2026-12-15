@@ -144,6 +144,21 @@ nuova versione della skill e **blocca** l'elemento modificato, che i caricamenti
 - **M5** (in disegno) pubblicazione e validazione agentica: [ADR 0008](docs/adr/0008-pubblicazione-e-validazione-agentica.md)
 - **M6** (da pianificare) distribuzione on-premise per i clienti: vedi [docs/roadmap.md](docs/roadmap.md)
 
+### Utenti e ruoli
+
+Al primo avvio l'app chiede di creare l'**amministratore**, che ha tutti i ruoli. Dalla pagina **Utenti**
+l'amministratore crea gli altri account e assegna i ruoli:
+
+- **AI Engineer**: carica documenti, decide in Revisione, modifica tassonomia e skills (e ne proporrà la
+  pubblicazione);
+- **AI Approver**: approverà o respingerà le pubblicazioni;
+- **Amministratore**: impostazioni, modello linguistico, profili MCP, utenti.
+
+Chiunque abbia un account legge tutto; senza il ruolo giusto le modifiche rispondono «Serve il ruolo …».
+Le password sono salvate con scrypt; la sessione è un cookie firmato (12 ore, `SKILLSGEN_SESSION_HOURS`).
+Finché non esiste un utente, chiunque raggiunga l'app può creare l'amministratore: non esporre l'app in
+rete prima del primo accesso. `SKILLSGEN_AUTH_MODE=off` disattiva il login (solo test e dimostrazioni).
+
 ### Lingua dell'interfaccia
 
 L'interfaccia è in italiano o in inglese: si sceglie in alto a destra (IT / EN) e la scelta resta nel

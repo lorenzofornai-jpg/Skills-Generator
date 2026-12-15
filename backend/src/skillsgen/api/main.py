@@ -5,14 +5,25 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from skillsgen import __version__
-from skillsgen.api.routers import changesets, documents, improvement, mcp_profiles, settings, skills, taxonomy
+from skillsgen.api.deps import requires
+from skillsgen.api.routers import (
+    auth,
+    changesets,
+    documents,
+    improvement,
+    mcp_profiles,
+    settings,
+    skills,
+    taxonomy,
+)
 from skillsgen.core.config import get_settings
+from skillsgen.domain.models import Role
 from skillsgen.mcp.auth import McpAuthMiddleware, ProfileResolver
 from skillsgen.mcp.backend import PostgresBackend
 from skillsgen.mcp.server import build_server
@@ -60,13 +71,19 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Skills Generator", version=__version__, lifespan=lifespan)
-app.include_router(documents.router)
-app.include_router(changesets.router)
-app.include_router(skills.router)
-app.include_router(taxonomy.router)
-app.include_router(mcp_profiles.router)
-app.include_router(settings.router)
-app.include_router(improvement.router)
+# Who can do what: every signed-in user reads; AI Engineers change content; administrators manage
+# settings, MCP profiles and users. (AI Approvers get their own actions with publication.)
+engineer_writes = [Depends(requires(Role.AI_ENGINEER, writes_only=True))]
+admin_only = [Depends(requires(Role.ADMIN))]
+app.include_router(auth.router)
+app.include_router(auth.users_router)
+app.include_router(documents.router, dependencies=engineer_writes)
+app.include_router(changesets.router, dependencies=engineer_writes)
+app.include_router(skills.router, dependencies=engineer_writes)
+app.include_router(taxonomy.router, dependencies=engineer_writes)
+app.include_router(improvement.router, dependencies=engineer_writes)
+app.include_router(mcp_profiles.router, dependencies=admin_only)
+app.include_router(settings.router, dependencies=admin_only)
 app.mount("/mcp", McpAuthMiddleware(mcp_runtime, mcp_runtime.get_resolver, _metadata_url()))
 
 

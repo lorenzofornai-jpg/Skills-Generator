@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SKILLSGEN_", env_file=("../.env", ".env"), extra="ignore")
 
     database_url: str = "postgresql+psycopg://skillsgen:skillsgen@localhost:5432/skillsgen"
+    # Who uses the web app: "local" = accounts managed in the app (default), "oidc" = company login,
+    # "off" = no login, the user name comes from the X-User header (tests and quick demos only)
+    auth_mode: str = "local"
+    session_hours: int = 12
     # Single-tenant installs and development; multi-tenant requests carry their own tenant
     default_tenant_id: str = "00000000-0000-0000-0000-000000000001"
 

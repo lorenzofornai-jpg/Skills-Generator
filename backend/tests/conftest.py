@@ -1,3 +1,8 @@
+import os
+
+# Existing API tests sign with the X-User header; tests of the login set "local" themselves.
+os.environ.setdefault("SKILLSGEN_AUTH_MODE", "off")
+
 from pathlib import Path
 
 import pytest

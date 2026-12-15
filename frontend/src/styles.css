@@ -735,3 +735,71 @@ label.choice.selected {
 .proposals code {
   margin-left: 6px;
 }
+
+/* signed-in user, bottom of the sidebar */
+.sidebar .me {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sidebar .me b {
+  color: #fff;
+  font-size: 13px;
+}
+.sidebar .me small {
+  color: #9fb3b0;
+  font-size: 11px;
+}
+.sidebar .me button.link {
+  align-self: flex-start;
+  padding: 0;
+  margin-top: 4px;
+  border: 0;
+  background: none;
+  color: #cfdcd9;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* login and first run */
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1e2a29;
+  padding: 24px;
+  position: relative;
+}
+.auth-lang {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.auth-lang .lang-switch {
+  background: #fff;
+}
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+}
+.auth-card h1 {
+  font-size: 20px;
+  margin: 12px 0;
+}
+.brand-dark {
+  font-weight: 700;
+  font-size: 15px;
+}
+.brand-dark small {
+  display: block;
+  font-weight: 400;
+  color: #6b7c79;
+  font-size: 12px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

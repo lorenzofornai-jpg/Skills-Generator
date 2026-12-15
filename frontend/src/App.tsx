@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ROLE_LABELS, useAuth } from "./features/auth/auth";
+import { UsersPage } from "./features/users/UsersPage";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { api, currentUser, setCurrentUser } from "./api";
 import {
@@ -21,6 +23,8 @@ import { LangSwitch, t } from "./i18n";
 import { Empty } from "./ui";
 
 export function App() {
+  const { me, mode, logout } = useAuth();
+  const isAdmin = me.roles.includes("admin");
   const [user, setUser] = useState(currentUser());
   const pending = useQuery({
     queryKey: ["changesets", "in_review"],
@@ -49,19 +53,35 @@ export function App() {
         </NavLink>
         <NavLink to="/taxonomy">{t("Tassonomia")}</NavLink>
         <NavLink to="/skills">Skills</NavLink>
-        <NavLink to="/mcp-profiles">{t("Profili MCP")}</NavLink>
         <NavLink to="/improvement">{t("Miglioramento")}</NavLink>
-        <NavLink to="/settings">{t("Impostazioni")}</NavLink>
+        {isAdmin && <NavLink to="/mcp-profiles">{t("Profili MCP")}</NavLink>}
+        {isAdmin && <NavLink to="/users">{t("Utenti")}</NavLink>}
+        {isAdmin && <NavLink to="/settings">{t("Impostazioni")}</NavLink>}
         <div className="spacer" />
-        <label htmlFor="user">{t("Utente (firma delle modifiche)")}</label>
-        <input
-          id="user"
-          value={user}
-          onChange={(e) => {
-            setUser(e.target.value);
-            setCurrentUser(e.target.value);
-          }}
-        />
+        {mode === "off" ? (
+          <>
+            <label htmlFor="user">{t("Utente (firma delle modifiche)")}</label>
+            <input
+              id="user"
+              value={user}
+              onChange={(e) => {
+                setUser(e.target.value);
+                setCurrentUser(e.target.value);
+              }}
+            />
+          </>
+        ) : (
+          <div className="me">
+            <b>{me.display_name}</b>
+            <small>
+              {me.roles.map((r) => t(ROLE_LABELS[r])).join(" · ") ||
+                t("nessun ruolo: sola lettura")}
+            </small>
+            <button className="link" onClick={logout}>
+              {t("Esci")}
+            </button>
+          </div>
+        )}
       </nav>
       <main>
         <div className="topbar">
@@ -79,6 +99,7 @@ export function App() {
           <Route path="/mcp-profiles/:id" element={<McpProfileDetailPage />} />
           <Route path="/improvement" element={<ImprovementPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/users" element={<UsersPage />} />
           <Route path="*" element={<Empty>{t("Pagina non trovata.")}</Empty>} />
         </Routes>
       </main>

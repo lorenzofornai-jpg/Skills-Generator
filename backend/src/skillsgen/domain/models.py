@@ -444,6 +444,28 @@ class LlmSettings(TenantScoped, Base):
     updated_by: Mapped[str] = mapped_column(String(128), default="")
 
 
+class Role(enum.StrEnum):
+    AI_ENGINEER = "ai_engineer"  # takes skills in charge, refines them, proposes publication
+    AI_APPROVER = "ai_approver"  # approves or rejects publication
+    ADMIN = "admin"  # settings, language model, MCP profiles, users
+
+
+class AppUser(TenantScoped, Base):
+    """A person using the web app. Local accounts have a password; company (OIDC) accounts a subject."""
+
+    __tablename__ = "app_user"
+    __table_args__ = (UniqueConstraint("tenant_id", "username", name="uq_app_user_username"),)
+
+    username: Mapped[str] = mapped_column(String(128))  # lower case; e-mail for OIDC accounts
+    display_name: Mapped[str] = mapped_column(String(128))
+    email: Mapped[str] = mapped_column(String(255), default="")
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    oidc_subject: Mapped[str | None] = mapped_column(String(255))
+    roles: Mapped[list[Any]] = mapped_column(default=list)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class BestPracticeReview(TenantScoped, Base):
     """A comparison, asked for by a user, between Anthropic's skill authoring guide and the methodology."""
 
