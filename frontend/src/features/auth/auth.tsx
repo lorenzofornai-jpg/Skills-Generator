@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Me, type Role } from "../../api";
+import { ApiError, api, type Me, type Role } from "../../api";
 import { LangSwitch, t } from "../../i18n";
 import { ErrorBox, Loading } from "../../ui";
 
@@ -144,6 +144,7 @@ function SetupPage({ onDone }: { onDone: () => void }) {
   const mismatch = form.repeat !== "" && form.repeat !== form.password;
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return; // a double tap must not send the form twice
     setBusy(true);
     api
       .setup({
@@ -153,7 +154,12 @@ function SetupPage({ onDone }: { onDone: () => void }) {
         password: form.password,
       })
       .then(onDone)
-      .catch(setError)
+      // 409: the administrator was created meanwhile (e.g. by the first of two taps): go to the login
+      .catch((err) =>
+        err instanceof ApiError && err.status === 409
+          ? onDone()
+          : setError(err),
+      )
       .finally(() => setBusy(false));
   };
   return (
