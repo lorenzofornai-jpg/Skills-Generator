@@ -55,6 +55,16 @@ export interface SkillDocument {
   resources: string[];
 }
 
+export interface PlatformPromptView {
+  platform: string;
+  label: string;
+  text: string;
+  locked: boolean; // the user's text; false = draft from the methodology's template
+  paste_hint: string;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
 export interface SkillUsage {
   execute: boolean;
   validate_action: boolean;
@@ -559,6 +569,38 @@ export const api = {
     request<{ profile: McpProfile; api_key: string | null }>(
       "POST",
       `/api/mcp-profiles/${id}/rotate-key`,
+    ),
+  skillPrompts: (code: string) =>
+    request<PlatformPromptView[]>(
+      "GET",
+      `/api/prompts/skills/${code}?lang=${lang()}`,
+    ),
+  putSkillPrompt: (code: string, platform: string, text: string) =>
+    request<PlatformPromptView[]>(
+      "PUT",
+      `/api/prompts/skills/${code}/${platform}?lang=${lang()}`,
+      { text },
+    ),
+  resetSkillPrompt: (code: string, platform: string) =>
+    request<PlatformPromptView[]>(
+      "POST",
+      `/api/prompts/skills/${code}/${platform}/reset?lang=${lang()}`,
+    ),
+  agentPrompt: (id: string) =>
+    request<PlatformPromptView>(
+      "GET",
+      `/api/prompts/profiles/${id}?lang=${lang()}`,
+    ),
+  putAgentPrompt: (id: string, text: string) =>
+    request<PlatformPromptView>(
+      "PUT",
+      `/api/prompts/profiles/${id}?lang=${lang()}`,
+      { text },
+    ),
+  resetAgentPrompt: (id: string) =>
+    request<PlatformPromptView>(
+      "POST",
+      `/api/prompts/profiles/${id}/reset?lang=${lang()}`,
     ),
   snippets: (id: string) =>
     request<Snippet[]>(

@@ -9,6 +9,7 @@ import {
   type Snippet,
 } from "../../api";
 import { lang, t } from "../../i18n";
+import { AgentPrompt } from "../prompts/PromptEditor";
 import {
   Badge,
   Empty,
@@ -684,6 +685,16 @@ export function McpProfileDetailPage() {
             <Empty>{t("Nessuna lacuna rilevata.")}</Empty>
           )}
         </div>
+      </div>
+
+      <div className="panel">
+        <h2>{t("Prompt dell'agente")}</h2>
+        <p className="small muted">
+          {t(
+            "Istruzioni per l'agente collegato a questo profilo: come trovare le skills, usarle e chiedere la validazione. La bozza segue la piattaforma del profilo, gli strumenti abilitati e le skills nel suo ambito.",
+          )}
+        </p>
+        <AgentPrompt profileId={id} />
       </div>
 
       <div className="panel">

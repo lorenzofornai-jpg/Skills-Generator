@@ -21,6 +21,7 @@ import {
   typeLabel,
 } from "../../ui";
 import { t, tr } from "../../i18n";
+import { SkillPrompts } from "../prompts/PromptEditor";
 
 const KIND_BY_SECTION: Partial<Record<Section, string>> = {
   procedure: "step",
@@ -38,6 +39,7 @@ function useSkillMutation<T>(code: string, fn: (vars: T) => Promise<unknown>) {
     mutationFn: fn,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["skill", code] });
+      qc.invalidateQueries({ queryKey: ["skill-prompts", code] });
       qc.invalidateQueries({ queryKey: ["skills"] });
       qc.invalidateQueries({ queryKey: ["changesets"] });
     },
@@ -401,7 +403,9 @@ function MetadataPanel({ detail }: { detail: SkillDetail }) {
 export function SkillEditorPage() {
   const { code = "" } = useParams();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"editor" | "md" | "versions">("editor");
+  const [tab, setTab] = useState<"editor" | "md" | "prompts" | "versions">(
+    "editor",
+  );
   const [version, setVersion] = useState<string | null>(null);
   const detail = useQuery({
     queryKey: ["skill", code],
@@ -492,6 +496,12 @@ export function SkillEditorPage() {
           SKILL.md
         </button>
         <button
+          className={tab === "prompts" ? "active" : ""}
+          onClick={() => setTab("prompts")}
+        >
+          {t("Prompt per piattaforma")}
+        </button>
+        <button
           className={tab === "versions" ? "active" : ""}
           onClick={() => setTab("versions")}
         >
@@ -555,6 +565,8 @@ export function SkillEditorPage() {
           <pre className="md">{detail.data.markdown}</pre>
         </div>
       )}
+
+      {tab === "prompts" && <SkillPrompts code={doc.code} />}
 
       {tab === "versions" && (
         <div className="panel">

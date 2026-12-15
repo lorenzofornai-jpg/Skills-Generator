@@ -371,6 +371,24 @@ export const EN: Record<string, string> = {
   "Rinominando, il vecchio nome resta come alias e nome e descrizione vengono bloccati: le riorganizzazioni automatiche non li cambieranno.":
     "When you rename, the old name stays as an alias and name and description are locked: automatic reorganisations will not change them.",
   "Skills nel ramo": "Skills in this branch",
+  "Prompt per piattaforma": "Platform prompts",
+  "Prompt dell'agente": "Agent prompt",
+  "La bozza si aggiorna da sola quando cambiano il profilo o le skills nel suo ambito. Se la modifichi e salvi, diventa tua e resta bloccata.":
+    "The draft updates itself when the profile or the skills in its scope change. Edit it and save, and it becomes yours and stays locked.",
+  "testo tuo · bloccato": "your text · locked",
+  "bozza dal modello": "draft from the template",
+  "modificato da {who}": "edited by {who}",
+  Copiato: "Copied",
+  "Salva il mio testo": "Save my text",
+  "Ripristina bozza": "Restore draft",
+  "Il testo è tuo: resta così anche se la skill cambia. «Ripristina bozza» torna al modello, aggiornato con i dati attuali.":
+    "The text is yours: it stays as it is even when the skill changes. “Restore draft” goes back to the template, updated with the current data.",
+  "La bozza si aggiorna da sola quando cambiano la skill o il suo uso. Se la modifichi e salvi, diventa tua e resta bloccata.":
+    "The draft updates itself when the skill or its usage changes. Edit it and save, and it becomes yours and stays locked.",
+  "Testo da aggiungere alle istruzioni dell'agente perché trovi subito questa skill e la usi come previsto (esecuzione o validazione).":
+    "Text to add to the agent's instructions so it finds this skill quickly and uses it as intended (execution or validation).",
+  "Istruzioni per l'agente collegato a questo profilo: come trovare le skills, usarle e chiedere la validazione. La bozza segue la piattaforma del profilo, gli strumenti abilitati e le skills nel suo ambito.":
+    "Instructions for the agent connected to this profile: how to find the skills, use them and ask for validation. The draft follows the profile's platform, its enabled tools and the skills in its scope.",
   "Solo le skills del ramo": "Only the skills of branch",
   "Mostra tutte": "Show all",
   "Apri le skills di questo ramo": "Open the skills of this branch",
@@ -581,6 +599,10 @@ export const EN: Record<string, string> = {
  * order, so a summary made of several parts is translated part by part.
  */
 export const EN_SERVER: [RegExp, string][] = [
+  [
+    /Il prompt è vuoto: per tornare alla bozza usa «Ripristina bozza»/g,
+    "The prompt is empty: to go back to the draft use “Restore draft”",
+  ],
   [
     /Scegli almeno un uso: esecuzione, validazione dell'azione o dell'output/g,
     "Choose at least one usage: execution, action validation or output validation",

@@ -87,6 +87,12 @@ l'eliminazione non cancella nulla dal database. Il ramo e le sue skills sparisco
 ed export, lo storico resta e i codici non vengono riassegnati; le skill composite che richiamavano una skill
 eliminata perdono quel passo con una nuova versione. Un nuovo caricamento dello stesso documento può
 riproporre in revisione ciò che era stato eliminato.
+Nell'editor di una skill, «Uso da parte degli agenti» dice se la skill serve a eseguire il compito, a
+validare l'azione o a validare l'output; la scheda «Prompt per piattaforma» propone il testo da aggiungere
+alle istruzioni dell'agente per Copilot Studio, n8n e Claude. Il prompt dell'agente intero sta nella pagina
+del profilo MCP. Le bozze nascono dai modelli in `methodology/prompts/platforms/`; il testo modificato
+resta tuo e bloccato.
+
 L'AI Engineer può anche creare a mano processi, sottoprocessi e skills (pannello del nodo, «Aggiungi»;
 pagina Skills, «Nuova skill»). Una skill creata a mano nasce vuota (procedurale, decisionale o di riferimento)
 e si completa nell'editor; nomi, titoli e descrizioni scritti a mano restano bloccati.

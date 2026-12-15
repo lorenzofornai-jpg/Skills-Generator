@@ -104,27 +104,33 @@ class PostgresSkillStore:
     def _under(paths: list[str]) -> ColumnElement[bool]:
         return or_(*[TaxonomyNode.path.op("<@")(cast(literal(p), TaxonomyNode.path.type)) for p in paths])
 
-    def _skill_query(self, s: Session, *columns: Any) -> Any:
+    def _skill_query(self, s: Session, *columns: Any, for_validation: bool = False) -> Any:
         stmt = (
             select(Skill, TaxonomyNode.path, *columns)
             .join(SkillNodeLink, (SkillNodeLink.skill_id == Skill.id) & (SkillNodeLink.role == "primary"))
             .join(TaxonomyNode, TaxonomyNode.id == SkillNodeLink.node_id)
             .where(Skill.status.in_(self._visible()), Skill.merged_into_id.is_(None))
         )
-        if self.scope.instructions_only:  # a validation-only skill is not served as instructions
+        if for_validation:  # rules checked before acting or delivering
+            stmt = stmt.where(
+                or_(Skill.usage_execute, Skill.usage_validate_action, Skill.usage_validate_output)
+            )
+        elif self.scope.instructions_only:  # a validation-only skill is not served as instructions
             stmt = stmt.where(Skill.usage_execute.is_(True))
         paths = self._scope_paths(s)
         if paths is not None:
             stmt = stmt.where(self._under(paths)) if paths else stmt.where(literal(False))
         return stmt
 
-    def _visible_skill(self, s: Session, code: str) -> Skill | None:
+    def _visible_skill(self, s: Session, code: str, for_validation: bool = False) -> Skill | None:
         skill = s.scalar(select(Skill).where(Skill.code == code))
         while skill is not None and skill.merged_into_id is not None:  # follow redirects
             skill = s.get(Skill, skill.merged_into_id)
         if skill is None:
             return None
-        row = s.execute(self._skill_query(s).where(Skill.id == skill.id)).first()
+        row = s.execute(
+            self._skill_query(s, for_validation=for_validation).where(Skill.id == skill.id)
+        ).first()
         return skill if row else None
 
     # ------------------------------------------------------------------ search
@@ -187,9 +193,11 @@ class PostgresSkillStore:
 
     # ------------------------------------------------------------------ reading
 
-    def get(self, code: str, version: str | None = None) -> SkillDocument | None:
+    def get(
+        self, code: str, version: str | None = None, *, for_validation: bool = False
+    ) -> SkillDocument | None:
         with self._session() as s:
-            skill = self._visible_skill(s, code)
+            skill = self._visible_skill(s, code, for_validation)
             if skill is None:
                 return None
             if version and version != skill.version:

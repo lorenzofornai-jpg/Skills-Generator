@@ -68,8 +68,11 @@ Non ancora implementato: è il modello da rivedere prima dello sviluppo.
   (regole da cui sono ricavate le variabili), `locked_fields`.
 - **OutputCheck**: controllo sull'output: `kind` (deterministic · judged), `definition` (regola o
   istruzione), `blocking`, `position`.
-- **PlatformPrompt**: `platform` (copilot_studio · n8n · claude · claude_code), `scope` (skill · profile),
-  `skill_id` / `profile_id`, `text`, `generated_from_template`, `locked`.
+- **PlatformPrompt** (implementato, migrazione 0012): `skill_id` oppure `profile_id`, `platform`
+  (copilot_studio · n8n · claude; per i profili anche generic), `text`, `locked`, `updated_by`,
+  `methodology_version`. Esiste una riga solo per il testo scritto da una persona: senza riga, o con
+  `locked = false`, l'app mostra la bozza resa dal modello della metodologia (`platform_prompts`), sempre
+  aggiornata con i dati della skill o del profilo. Claude Code usa il modello «claude».
 - **ValidationDecision**: registro delle decisioni: `profile_id`, `on_behalf_of`, `role`, `kind` (action ·
   output), `release_id`, `input`, `outcome` (allowed · denied · needs_approval · missing_info),
   `rules_applied`, `guarantee` (deterministic · judged), `latency_ms`, `idempotency_key`.

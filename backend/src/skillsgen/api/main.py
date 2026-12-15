@@ -18,6 +18,7 @@ from skillsgen.api.routers import (
     documents,
     improvement,
     mcp_profiles,
+    prompts,
     settings,
     skills,
     taxonomy,
@@ -82,6 +83,7 @@ app.include_router(changesets.router, dependencies=engineer_writes)
 app.include_router(skills.router, dependencies=engineer_writes)
 app.include_router(taxonomy.router, dependencies=engineer_writes)
 app.include_router(improvement.router, dependencies=engineer_writes)
+app.include_router(prompts.router, dependencies=engineer_writes)
 app.include_router(mcp_profiles.router, dependencies=admin_only)
 app.include_router(settings.router, dependencies=admin_only)
 app.mount("/mcp", McpAuthMiddleware(mcp_runtime, mcp_runtime.get_resolver, _metadata_url()))

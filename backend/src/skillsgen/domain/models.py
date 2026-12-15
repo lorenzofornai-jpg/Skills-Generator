@@ -473,6 +473,29 @@ class AppUser(TenantScoped, Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PlatformPrompt(TenantScoped, Base):
+    """A prompt for an agentic platform (Copilot Studio, n8n, Claude…), written or changed by a person.
+
+    Either for one skill on one platform (how an agent reaches and uses the skill) or for an MCP profile
+    (the agent's instructions). Without a row the app shows the draft rendered from the methodology's
+    template; a row with locked = true is the user's text and no template ever overwrites it.
+    """
+
+    __tablename__ = "platform_prompt"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "skill_id", "platform", name="uq_platform_prompt_skill"),
+        UniqueConstraint("tenant_id", "profile_id", name="uq_platform_prompt_profile"),
+    )
+
+    skill_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("skill.id"))
+    profile_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("mcp_profile.id"))
+    platform: Mapped[str] = mapped_column(String(32))
+    text: Mapped[str] = mapped_column(Text, default="")
+    locked: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by: Mapped[str | None] = mapped_column(String(128))
+    methodology_version: Mapped[str] = mapped_column(String(32))
+
+
 class BestPracticeReview(TenantScoped, Base):
     """A comparison, asked for by a user, between Anthropic's skill authoring guide and the methodology."""
 

@@ -15,7 +15,16 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from skillsgen.changesets import apply_changeset
-from skillsgen.domain.models import Changeset, ChangesetStatus, ElementSource, Skill, SkillVersion
+from skillsgen.domain.models import (
+    Changeset,
+    ChangesetStatus,
+    ElementSource,
+    Section,
+    Skill,
+    SkillElement,
+    SkillType,
+    SkillVersion,
+)
 from skillsgen.extraction import GoldenExtractor
 from skillsgen.mcp.server import build_server
 from skillsgen.search import PostgresSkillStore
@@ -415,6 +424,7 @@ def test_usage_decides_what_agents_get_as_instructions(tenant_session, methodolo
 
     agents = PostgresSkillStore(open_session, methodology=methodology)
     assert agents.get("SK-0001") is None  # validation only: not served as instructions
+    assert agents.get("SK-0001", for_validation=True) is not None  # but get_applicable_rules still answers
     assert "SK-0001" not in [
         h.code for h in agents.search("controllo world-check del nuovo fornitore", top_k=5)
     ]
@@ -422,3 +432,54 @@ def test_usage_decides_what_agents_get_as_instructions(tenant_session, methodolo
         open_session, methodology=methodology, scope=StoreScope(include_drafts=True, instructions_only=False)
     )
     assert web.get("SK-0001") is not None
+
+
+def test_platform_prompts_for_skills_and_agents(tenant_session, methodology):
+    from skillsgen.changesets import edit_skill
+    from skillsgen.mcp.profiles import ProfileIn, create_profile
+    from skillsgen.platform_prompts import agent_prompt, set_agent_prompt, set_skill_prompt, skill_prompts
+
+    tenant, open_session = tenant_session
+    with open_session() as s:
+        res = _ingest_sup(s, tenant, methodology)
+        apply_changeset(s, res.changeset, methodology, approve_all=True)
+        code = s.scalar(
+            select(Skill.code)
+            .join(SkillElement, SkillElement.skill_id == Skill.id)
+            .where(SkillElement.section == Section.RULES, Skill.type != SkillType.COMPOSITE)
+            .order_by(Skill.code)
+        )
+        assert code is not None
+
+        views = skill_prompts(s, code, methodology)
+        assert [v.platform for v in views] == ["copilot_studio", "n8n", "claude"]
+        assert all(not v.locked and f'get_skill con code="{code}"' in v.text for v in views)
+        assert "get_applicable_rules" in views[0].text and "Prima di eseguire l'azione" not in views[0].text
+        assert "MCP Client Tool" in views[1].text and "MCP Client Tool" not in views[0].text
+        assert "{{" not in views[0].text and "<!--" not in views[0].text
+
+        # declared validation changes the draft; English template on request
+        edit_skill(s, tenant, code, {"usage_validate_action": True}, methodology, "anna")
+        assert "Prima di eseguire l'azione" in skill_prompts(s, code, methodology)[0].text
+        assert "Before carrying out the action" in skill_prompts(s, code, methodology, "en")[0].text
+
+        # the user's text is locked; restoring brings the draft back
+        set_skill_prompt(s, tenant, code, "n8n", "Testo mio", methodology, "anna")
+        n8n = skill_prompts(s, code, methodology)[1]
+        assert n8n.locked and n8n.text == "Testo mio\n" and n8n.updated_by == "anna"
+        with pytest.raises(ValueError, match="vuoto"):
+            set_skill_prompt(s, tenant, code, "n8n", "  ", methodology, "anna")
+        set_skill_prompt(s, tenant, code, "n8n", None, methodology, "anna")
+        assert not skill_prompts(s, code, methodology)[1].locked
+
+        profile, _ = create_profile(
+            s,
+            tenant,
+            ProfileIn(name="Agente fornitori", platform="copilot_studio", description="Anagrafica fornitori"),
+        )
+        view = agent_prompt(s, profile.id, methodology)
+        assert view.platform == "copilot_studio" and not view.locked
+        assert "skills-agente-fornitori" in view.text and "Anagrafica fornitori" in view.text
+        assert f"- {code} · " in view.text and "valida l'azione" in view.text
+        set_agent_prompt(s, tenant, profile.id, "Istruzioni mie", methodology, "anna")
+        assert agent_prompt(s, profile.id, methodology).text == "Istruzioni mie\n"

@@ -197,7 +197,7 @@ def build_server(
 
     @mcp.tool(description=d("get_applicable_rules"), annotations=read_only)
     def get_applicable_rules(skill_code: str, facts: dict[str, Any]) -> dict[str, Any]:
-        doc = s().get(skill_code)
+        doc = s().get(skill_code, for_validation=True)  # validation-only skills answer here too
         if doc is None:
             return {"status": "not_found"}
         results = applicable_rules(doc.elements, facts)

@@ -1,6 +1,6 @@
 # Default methodology (seed of the MethodologyVersion registry).
 # Everything that depends on "current best practice" lives here, not in code. See docs/adr/0003.
-version: "1.7.0"
+version: "1.8.0"
 language: it
 
 skill:
@@ -263,6 +263,44 @@ best_practices:
   default_trigger_process: >-
     Dà la visione d'insieme del processo {process}: fasi, skill da eseguire, regole trasversali, ruoli e
     glossario. Da usare per orientarsi nel processo o per scegliere la skill di una fase.
+
+# Prompt per le piattaforme agentiche (ADR 0008). La bozza nasce dal modello qui sotto, riempito con i dati
+# della skill o del profilo MCP: nessuna chiamata all'LLM. Il testo modificato dall'utente resta bloccato.
+platform_prompts:
+  # piattaforme per cui si scrive il prompt di ogni skill
+  platforms:
+    copilot_studio: Copilot Studio
+    n8n: n8n
+    claude: Claude
+  # piattaforma del profilo MCP → modello del prompt dell'agente; le altre usano «generic»
+  profile_platforms:
+    copilot_studio: copilot_studio
+    n8n: n8n
+    claude: claude
+    claude_code: claude
+  agent_skill_list_max: 40   # oltre, il prompt dell'agente rimanda a find_skills
+  templates:
+    skill:
+      it: prompts/platforms/skill.it.md
+      en: prompts/platforms/skill.en.md
+    agent:
+      it: prompts/platforms/agent.it.md
+      en: prompts/platforms/agent.en.md
+  # dove incollare il testo, mostrato accanto al prompt
+  paste_hint:
+    skill:
+      copilot_studio: >-
+        Aggiungi il testo alle Istruzioni dell'agente in Copilot Studio, dopo le istruzioni generali.
+      n8n: >-
+        Aggiungi il testo al System Message del nodo AI Agent collegato al nodo MCP Client Tool.
+      claude: >-
+        Aggiungi il testo alle istruzioni del Progetto, al prompt di sistema o al CLAUDE.md (Claude Code).
+    agent:
+      copilot_studio: Incolla il testo nelle Istruzioni dell'agente in Copilot Studio.
+      n8n: Incolla il testo nel System Message del nodo AI Agent.
+      claude: >-
+        Incolla il testo nelle istruzioni del Progetto, nel prompt di sistema o nel CLAUDE.md (Claude Code).
+      generic: Incolla il testo nelle istruzioni di sistema dell'agente.
 
 prompts:
   review_best_practices: prompts/review_best_practices.md

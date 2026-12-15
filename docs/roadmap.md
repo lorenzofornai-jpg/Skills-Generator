@@ -9,8 +9,9 @@ Da rivedere il disegno prima di iniziare. Fasi:
 1. **Utenti, ruoli e pubblicazione**: accesso OIDC, ruoli AI Engineer / AI Approver / Amministratore,
    spazio di lavoro e versioni pubblicate, proposta e approvazione, MCP che serve solo il pubblicato,
    profilo sandbox, avviso «versione pubblicata superata dalla fonte».
-2. **Uso e prompt**: le tre caselle d'uso, prompt per skill e per agente su Copilot Studio, n8n, Claude
-   (modelli nella metodologia).
+2. **Uso e prompt** — fatto: le tre caselle d'uso (una skill solo di validazione non è servita come
+   istruzioni, ma risponde a get_applicable_rules); prompt per skill e per agente su Copilot Studio, n8n,
+   Claude, da modelli nella metodologia 1.8.0, modificabili e bloccati quando scritti da una persona.
 3. **Validazione deterministica dell'azione**: contratto ricavato dalle regole, strumento MCP di
    validazione, esiti a quattro valori, registro delle decisioni, regole in memoria per versione.
 4. **Approvazioni e code**: coda persistente (Procrastinate), pratiche di approvazione con scadenza ed

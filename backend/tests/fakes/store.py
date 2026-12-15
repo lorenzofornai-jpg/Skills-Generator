@@ -35,7 +35,9 @@ class InMemorySkillStore:
             )
         return sorted(cards, key=lambda c: c.score, reverse=True)[:top_k]
 
-    def get(self, code: str, version: str | None = None) -> SkillDocument | None:
+    def get(
+        self, code: str, version: str | None = None, *, for_validation: bool = False
+    ) -> SkillDocument | None:
         return self.docs.get(code)
 
     def children(self, node_code: str | None) -> list[NodeRef]:
