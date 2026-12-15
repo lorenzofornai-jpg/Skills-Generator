@@ -371,6 +371,9 @@ export const EN: Record<string, string> = {
   "Rinominando, il vecchio nome resta come alias e nome e descrizione vengono bloccati: le riorganizzazioni automatiche non li cambieranno.":
     "When you rename, the old name stays as an alias and name and description are locked: automatic reorganisations will not change them.",
   "Skills nel ramo": "Skills in this branch",
+  "Solo le skills del ramo": "Only the skills of branch",
+  "Mostra tutte": "Show all",
+  "Apri le skills di questo ramo": "Open the skills of this branch",
   "Uso da parte degli agenti": "How agents use it",
   "Salva uso": "Save usage",
   Esecuzione: "Execution",

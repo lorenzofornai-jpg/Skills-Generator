@@ -20,11 +20,19 @@ const KIND_LABELS: Record<NodeKind, string> = {
 
 interface TreeNode extends TaxonomyNode {
   children: TreeNode[];
+  branchSkills: number; // skills of the node and of everything below it
 }
 
 function buildTree(nodes: TaxonomyNode[]): TreeNode[] {
+  const branchSkills = (node: TaxonomyNode) =>
+    nodes
+      .filter((n) => n.path === node.path || n.path.startsWith(node.path + "."))
+      .reduce((sum, n) => sum + n.skills, 0);
   const byCode = new Map<string, TreeNode>(
-    nodes.map((n) => [n.code, { ...n, children: [] }]),
+    nodes.map((n) => [
+      n.code,
+      { ...n, children: [], branchSkills: branchSkills(n) },
+    ]),
   );
   const roots: TreeNode[] = [];
   for (const n of byCode.values()) {
@@ -62,10 +70,15 @@ function Branch({
             {n.locked_fields.includes("name") && (
               <Badge value="locked" label={t("nome bloccato")} />
             )}
-            {n.skills > 0 && (
-              <span className="small muted">
-                {t("{n} skill", { n: n.skills })}
-              </span>
+            {n.branchSkills > 0 && (
+              <Link
+                className="small"
+                to={`/skills?node=${encodeURIComponent(n.code)}`}
+                onClick={(e) => e.stopPropagation()}
+                title={t("Apri le skills di questo ramo")}
+              >
+                {t("{n} skill", { n: n.branchSkills })}
+              </Link>
             )}
           </div>
           {n.children.length > 0 && (

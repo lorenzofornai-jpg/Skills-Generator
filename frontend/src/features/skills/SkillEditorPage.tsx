@@ -238,23 +238,24 @@ function AddElement({ code, section }: { code: string; section: Section }) {
   );
 }
 
-const USAGE_OPTIONS: { key: keyof SkillUsage; label: string; help: string }[] = [
-  {
-    key: "execute",
-    label: "Esecuzione",
-    help: "L'agente legge la skill e la segue per svolgere il suo compito.",
-  },
-  {
-    key: "validate_action",
-    label: "Validazione dell'azione",
-    help: "Prima di agire, l'agente chiede all'app se può procedere con i dati che ha.",
-  },
-  {
-    key: "validate_output",
-    label: "Validazione dell'output",
-    help: "Prima di consegnare un risultato, l'agente lo fa controllare dall'app.",
-  },
-];
+const USAGE_OPTIONS: { key: keyof SkillUsage; label: string; help: string }[] =
+  [
+    {
+      key: "execute",
+      label: "Esecuzione",
+      help: "L'agente legge la skill e la segue per svolgere il suo compito.",
+    },
+    {
+      key: "validate_action",
+      label: "Validazione dell'azione",
+      help: "Prima di agire, l'agente chiede all'app se può procedere con i dati che ha.",
+    },
+    {
+      key: "validate_output",
+      label: "Validazione dell'output",
+      help: "Prima di consegnare un risultato, l'agente lo fa controllare dall'app.",
+    },
+  ];
 
 /** What agents use the skill for (ADR 0008): at least one. */
 function UsagePanel({ detail }: { detail: SkillDetail }) {

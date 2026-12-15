@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api";
 import { t } from "../../i18n";
 import { useHasRole } from "../auth/auth";
@@ -17,6 +17,15 @@ import {
 
 export function SkillsListPage() {
   const navigate = useNavigate();
+  // ?node=C.01.02: only the skills of that branch (link from the taxonomy)
+  const [params, setParams] = useSearchParams();
+  const node = params.get("node") ?? "";
+  const tax = useQuery({
+    queryKey: ["taxonomy"],
+    queryFn: api.taxonomy,
+    enabled: !!node,
+  });
+  const nodeName = tax.data?.find((n) => n.code === node)?.name;
   const canEdit = useHasRole("ai_engineer");
   const [creating, setCreating] = useState(false);
   const [input, setInput] = useState("");
@@ -26,8 +35,8 @@ export function SkillsListPage() {
     return () => clearTimeout(timer);
   }, [input]);
   const list = useQuery({
-    queryKey: ["skills", { q }],
-    queryFn: () => api.skills({ q }),
+    queryKey: ["skills", { q, node }],
+    queryFn: () => api.skills({ q, node: node || undefined }),
   });
 
   return (
@@ -54,6 +63,15 @@ export function SkillsListPage() {
         <div className="panel">
           <h3>{t("Nuova skill")}</h3>
           <NewSkillForm onCancel={() => setCreating(false)} />
+        </div>
+      )}
+      {node && (
+        <div className="alert info">
+          {t("Solo le skills del ramo")} <code>{node}</code>
+          {nodeName ? ` · ${nodeName}` : ""}{" "}
+          <button className="small" onClick={() => setParams({})}>
+            {t("Mostra tutte")}
+          </button>
         </div>
       )}
       <div className="panel">
