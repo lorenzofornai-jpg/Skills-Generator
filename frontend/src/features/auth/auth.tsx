@@ -47,16 +47,21 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (status.isLoading) return <Loading />;
   if (!status.data) return <ErrorBox error={status.error} />;
   const { mode, setup_required, user } = status.data;
+  // Drop the data of the previous user, then ask the server who is signed in.
+  // (qc.clear() would also remove the "auth" query, so nothing would refetch
+  // and the page would stay where it is.)
+  const refresh = () => {
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });
+    return qc.refetchQueries({ queryKey: ["auth"] });
+  };
   const signedIn = () => {
-    qc.clear();
-    qc.invalidateQueries({ queryKey: ["auth"] });
+    void refresh();
   };
   if (setup_required) return <SetupPage onDone={signedIn} />;
   if (!user) return <LoginPage onDone={signedIn} />;
   const logout = () => {
     api.logout().finally(() => {
-      qc.clear();
-      qc.invalidateQueries({ queryKey: ["auth"] });
+      void refresh();
     });
   };
   return (
