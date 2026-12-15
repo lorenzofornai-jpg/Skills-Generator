@@ -404,6 +404,22 @@ export const EN: Record<string, string> = {
   "Eliminazione manuale del ramo (lo storico resta)":
     "Manual deletion of the branch (the history stays)",
 
+  // ollama help
+  "Cosa serve per usare Ollama": "What Ollama needs",
+  "Ollama è un programma separato dall'APP: va installato e avviato sul server dove gira l'APP. Il codespace non lo include, perché l'installazione automatica prepara solo l'APP e il database.":
+    "Ollama is a program separate from the app: it must be installed and started on the server running the app. The codespace does not include it, because the automatic setup prepares only the app and the database.",
+  "Installare Ollama (Linux):": "Install Ollama (Linux):",
+  "Avviarlo in un terminale separato, da lasciare aperto:":
+    "Start it in a separate terminal, left open:",
+  "Scaricare un modello (diversi GB: serve spazio su disco):":
+    "Download a model (several GB: disk space needed):",
+  "Indicare qui sopra l'indirizzo, di solito":
+    "Enter the address above, usually",
+  ", poi «Aggiorna elenco» e scegliere il modello.":
+    ", then “Refresh list” and choose the model.",
+  "Senza GPU l'estrazione è lenta: anche mezz'ora per un documento breve. Per le prove conviene Claude.":
+    "Without a GPU extraction is slow: even half an hour for a short document. For trials Claude is the better choice.",
+
   // accounts
   Accedi: "Sign in",
   "Accesso…": "Signing in…",

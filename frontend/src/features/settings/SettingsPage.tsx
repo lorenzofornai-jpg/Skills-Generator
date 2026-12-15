@@ -92,9 +92,12 @@ function OllamaModelPicker({
         </button>
       </div>
       {models.isError && (
-        <span className="small" style={{ color: "var(--danger)" }}>
-          {tr((models.error as Error).message)}
-        </span>
+        <>
+          <span className="small" style={{ color: "var(--danger)" }}>
+            {tr((models.error as Error).message)}
+          </span>
+          <OllamaHelp />
+        </>
       )}
       {models.isSuccess && installed.length === 0 && (
         <span className="small muted">
@@ -105,6 +108,44 @@ function OllamaModelPicker({
         </span>
       )}
     </label>
+  );
+}
+
+/** What is missing when Ollama does not answer: it is a separate program, not part of the app. */
+function OllamaHelp() {
+  return (
+    <div className="alert warn small">
+      <b>{t("Cosa serve per usare Ollama")}</b>
+      <p style={{ margin: "4px 0" }}>
+        {t(
+          "Ollama è un programma separato dall'APP: va installato e avviato sul server dove gira l'APP. Il codespace non lo include, perché l'installazione automatica prepara solo l'APP e il database.",
+        )}
+      </p>
+      <ol style={{ margin: "4px 0", paddingLeft: 20 }}>
+        <li>
+          {t("Installare Ollama (Linux):")}{" "}
+          <code>curl -fsSL https://ollama.com/install.sh | sh</code>
+        </li>
+        <li>
+          {t("Avviarlo in un terminale separato, da lasciare aperto:")}{" "}
+          <code>ollama serve</code>
+        </li>
+        <li>
+          {t("Scaricare un modello (diversi GB: serve spazio su disco):")}{" "}
+          <code>ollama pull {SUGGESTED_MODELS[0]}</code>
+        </li>
+        <li>
+          {t("Indicare qui sopra l'indirizzo, di solito")}{" "}
+          <code>http://localhost:11434</code>
+          {t(", poi «Aggiorna elenco» e scegliere il modello.")}
+        </li>
+      </ol>
+      <p style={{ margin: "4px 0" }}>
+        {t(
+          "Senza GPU l'estrazione è lenta: anche mezz'ora per un documento breve. Per le prove conviene Claude.",
+        )}
+      </p>
+    </div>
   );
 }
 
