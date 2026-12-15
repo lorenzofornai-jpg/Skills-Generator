@@ -2,7 +2,23 @@
 
 Lavori decisi ma non ancora avviati. Ogni voce diventa una milestone quando viene pianificata.
 
-## M5 — Distribuzione on-premise per i clienti
+## M5 — Pubblicazione e validazione agentica (ADR 0008)
+
+Da rivedere il disegno prima di iniziare. Fasi:
+
+1. **Utenti, ruoli e pubblicazione**: accesso OIDC, ruoli AI Engineer / AI Approver / Amministratore,
+   spazio di lavoro e versioni pubblicate, proposta e approvazione, MCP che serve solo il pubblicato,
+   profilo sandbox, avviso «versione pubblicata superata dalla fonte».
+2. **Uso e prompt**: le tre caselle d'uso, prompt per skill e per agente su Copilot Studio, n8n, Claude
+   (modelli nella metodologia).
+3. **Validazione deterministica dell'azione**: contratto ricavato dalle regole, strumento MCP di
+   validazione, esiti a quattro valori, registro delle decisioni, regole in memoria per versione.
+4. **Approvazioni e code**: coda persistente (Procrastinate), pratiche di approvazione con scadenza ed
+   escalation, idempotenza, permessi firmati; la coda delle elaborazioni passa sulla stessa base.
+5. **Validazione dell'output e carico**: controlli deterministici e di giudizio, prova di carico sui numeri
+   concordati.
+
+## M6 — Distribuzione on-premise per i clienti
 
 L'app è un servizio web multiutente: si installa una volta su un server del cliente (Windows Server o Linux)
 e gli utenti la usano dal browser.

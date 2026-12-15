@@ -44,3 +44,33 @@ Tutte le tabelle hanno `id` (UUID), `tenant_id`, `created_at`, `updated_at`. Def
 - **ToolCallLog**: telemetria delle chiamate MCP (`tool`, `no_match`, `latency_ms`, `skill_codes`).
 - **SkillOutcome**: esiti riportati dagli agenti.
 - **ImprovementProposal**: proposte dell'auto-miglioramento con risultati delle eval.
+
+## Pubblicazione e validazione (proposto, ADR 0008)
+
+Non ancora implementato: è il modello da rivedere prima dello sviluppo.
+
+- **User** / **Membership**: utente autenticato (OIDC) e ruolo nel tenant: `ai_engineer`, `ai_approver`,
+  `admin`. Impostazione del tenant: l'autore può approvare la propria proposta (sì/no).
+- **Skill** (spazio di lavoro): si aggiungono `workspace_status` (draft · in_progress · proposed ·
+  published · retired), `assignee_id`, `usage_execute`, `usage_validate_action`, `usage_validate_output`,
+  `current_release_id`, `has_unpublished_changes`, `source_outdated` (la fonte ha cambiato regole della
+  versione pubblicata).
+- **SkillRelease**: versione pubblicata immutabile: `version`, `snapshot` (contenuto, uso, contratti, prompt),
+  `methodology_version`, `proposed_by`, `approved_by`, `approved_at`, `changelog`, `supersedes_id`.
+  Sostituisce `SkillVersion` come ciò che l'MCP serve.
+- **PublicationRequest**: proposta di pubblicazione: `skill_id`, `workspace_version`, `status` (pending ·
+  approved · rejected · withdrawn), `checklist` (esito dei controlli), `reviewer_id`, `comment`.
+- **ActionContract**: schema dei dati per la validazione dell'azione (JSON Schema), `derived_from`
+  (regole da cui sono ricavate le variabili), `locked_fields`.
+- **OutputCheck**: controllo sull'output: `kind` (deterministic · judged), `definition` (regola o
+  istruzione), `blocking`, `position`.
+- **PlatformPrompt**: `platform` (copilot_studio · n8n · claude · claude_code), `scope` (skill · profile),
+  `skill_id` / `profile_id`, `text`, `generated_from_template`, `locked`.
+- **ValidationDecision**: registro delle decisioni: `profile_id`, `on_behalf_of`, `role`, `kind` (action ·
+  output), `release_id`, `input`, `outcome` (allowed · denied · needs_approval · missing_info),
+  `rules_applied`, `guarantee` (deterministic · judged), `latency_ms`, `idempotency_key`.
+- **ApprovalRequest**: pratica di approvazione umana: `decision_id`, `approver_role`, `assignee_id`,
+  `status` (open · approved · rejected · expired · escalated), `due_at`, `escalate_to`, `comment`.
+- **Permit**: permesso firmato rilasciato con un esito «consentito»: `decision_id`, `scope` (azione e
+  valori validati), `expires_at`, `revoked`.
+- **McpProfile**: `include_drafts` diventa `sandbox` (vede lo spazio di lavoro, mai in produzione).
