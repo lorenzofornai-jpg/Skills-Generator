@@ -95,6 +95,9 @@ export function SkillsListPage() {
                   <td>
                     {s.title}{" "}
                     {s.status !== "published" && <Badge value={s.status} />}
+                    {!s.usage.execute && (
+                      <Badge value="validation" label={t("solo validazione")} />
+                    )}
                   </td>
                   <td className="small muted">{s.node_code}</td>
                   <td className="small">{typeLabel(s.type)}</td>

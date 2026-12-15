@@ -8,7 +8,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from skillsgen.changesets.apply import ApplyResult, apply_changeset, save_changeset
+from skillsgen.changesets.apply import USAGE_FIELDS, ApplyResult, apply_changeset, save_changeset
 from skillsgen.changesets.builder import ProposedChangeset, ProposedOperation
 from skillsgen.changesets.operations import OpType
 from skillsgen.domain.models import (
@@ -27,7 +27,7 @@ from skillsgen.domain.models import (
 from skillsgen.methodology import Methodology
 from skillsgen.skills import SECTION_PREFIX, slugify
 
-SKILL_FIELDS = {"title", "trigger_description", "trigger_tests", "owner"}
+SKILL_FIELDS = {"title", "trigger_description", "trigger_tests", "owner", *USAGE_FIELDS}
 ELEMENT_FIELDS = {"text", "structured", "section", "kind", "locked"}
 
 
@@ -74,6 +74,10 @@ def edit_skill(
 ) -> ApplyResult:
     skill = _skill(session, code)
     fields = {k: v for k, v in fields.items() if k in SKILL_FIELDS}
+    if USAGE_FIELDS & fields.keys():
+        usage = {k: fields.get(k, getattr(skill, k)) for k in USAGE_FIELDS}
+        if not any(usage.values()):
+            raise ValueError("Scegli almeno un uso: esecuzione, validazione dell'azione o dell'output")
     before = {k: getattr(skill, k) for k in fields}
     op = ProposedOperation(
         seq=1,

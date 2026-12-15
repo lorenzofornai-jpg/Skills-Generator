@@ -32,12 +32,18 @@ from skillsgen.domain.models import (
     node_code_is,
 )
 from skillsgen.domain.schemas import SkillDocument
-from skillsgen.search import PostgresSkillStore, configured_embedder, refresh_if_configured
+from skillsgen.search import PostgresSkillStore, StoreScope, configured_embedder, refresh_if_configured
 from skillsgen.skills import render_skill_md
 from skillsgen.skills.export import export_zip
 from skillsgen.skills.repository import load_skill_document
 
 router = APIRouter(prefix="/api/skills", tags=["skills"])
+
+
+class Usage(BaseModel):
+    execute: bool
+    validate_action: bool
+    validate_output: bool
 
 
 class SkillListItem(BaseModel):
@@ -52,6 +58,7 @@ class SkillListItem(BaseModel):
     locked_elements: int
     confidence: float
     updated_at: datetime
+    usage: Usage
     score: float | None = None
 
 
@@ -62,8 +69,17 @@ class VersionItem(BaseModel):
     created_by: str | None
 
 
+def _usage(skill: Skill) -> Usage:
+    return Usage(
+        execute=skill.usage_execute,
+        validate_action=skill.usage_validate_action,
+        validate_output=skill.usage_validate_output,
+    )
+
+
 class SkillDetail(BaseModel):
     document: SkillDocument
+    usage: Usage
     trigger_tests: list[str]
     locked_fields: list[str]
     markdown: str
@@ -80,6 +96,9 @@ class SkillPatch(BaseModel):
     trigger_description: str | None = None
     trigger_tests: list[str] | None = None
     owner: str | None = None
+    usage_execute: bool | None = None
+    usage_validate_action: bool | None = None
+    usage_validate_output: bool | None = None
 
 
 class ElementPatch(BaseModel):
@@ -143,7 +162,10 @@ def list_skills(
     scores: dict[str, float] | None = None
     if q:
         store = PostgresSkillStore(
-            factory, include_drafts=True, methodology=m, embedder=configured_embedder()
+            factory,
+            scope=StoreScope(include_drafts=True, instructions_only=False),
+            methodology=m,
+            embedder=configured_embedder(),
         )
         scores = {c.code: c.score for c in store.search(q, top_k=50)}
         rows = [r for r in rows if r[0].code in scores]
@@ -160,6 +182,7 @@ def list_skills(
             locked_elements=locked.get(sk.id, 0),
             confidence=sk.confidence,
             updated_at=sk.updated_at,
+            usage=_usage(sk),
             score=scores.get(sk.code) if scores is not None else None,
         )
         for sk, ncode, nname, _ in rows
@@ -218,6 +241,7 @@ def get_skill(code: str, session: SessionDep, m: MethodologyDep) -> SkillDetail:
     ).all()
     return SkillDetail(
         document=doc,
+        usage=_usage(skill),
         trigger_tests=list(skill.trigger_tests or []),
         locked_fields=list(skill.locked_fields or []),
         markdown=render_skill_md(doc, m),

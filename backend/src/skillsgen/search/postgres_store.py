@@ -47,6 +47,7 @@ class StoreScope:
     include_drafts: bool = False
     node_codes: list[str] = field(default_factory=list)  # empty = whole taxonomy
     profile_id: Any = None  # recorded on outcomes
+    instructions_only: bool = True  # agents: only skills declared for execution; the web app sees all
 
 
 def _card(sk: Skill, path: str, score: float) -> SkillCard:
@@ -110,6 +111,8 @@ class PostgresSkillStore:
             .join(TaxonomyNode, TaxonomyNode.id == SkillNodeLink.node_id)
             .where(Skill.status.in_(self._visible()), Skill.merged_into_id.is_(None))
         )
+        if self.scope.instructions_only:  # a validation-only skill is not served as instructions
+            stmt = stmt.where(Skill.usage_execute.is_(True))
         paths = self._scope_paths(s)
         if paths is not None:
             stmt = stmt.where(self._under(paths)) if paths else stmt.where(literal(False))

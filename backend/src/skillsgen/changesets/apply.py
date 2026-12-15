@@ -100,6 +100,10 @@ def save_changeset(
     return cs
 
 
+# declared usage of a skill (ADR 0008), set only by people
+USAGE_FIELDS = {"usage_execute", "usage_validate_action", "usage_validate_output"}
+
+
 @dataclass
 class ApplyResult:
     applied: int = 0
@@ -366,11 +370,11 @@ class _Applier:
         if skill is None:
             raise ValueError("Skill not found")
         fields = op.payload.get("fields", {})
-        for name in ("title", "trigger_description", "trigger_tests", "owner"):
+        for name in USAGE_FIELDS | {"title", "trigger_description", "trigger_tests", "owner"}:
             if name in fields:
                 setattr(skill, name, fields[name])
-        if op.payload.get("lock", True):
-            skill.locked_fields = sorted(set(skill.locked_fields or []) | set(fields))
+        if op.payload.get("lock", True):  # usage is only ever set by people: nothing to lock it against
+            skill.locked_fields = sorted(set(skill.locked_fields or []) | (set(fields) - USAGE_FIELDS))
         self.touched.setdefault(skill.id, set()).add("reword")
 
     def update_element(self, op: Operation) -> None:

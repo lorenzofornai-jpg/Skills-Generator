@@ -389,3 +389,36 @@ def test_create_nodes_and_skill_by_hand(tenant_session, methodology):
             s.scalar(select(func.count()).select_from(SkillVersion).where(SkillVersion.skill_id == skill.id))
             == 2
         )
+
+
+def test_usage_decides_what_agents_get_as_instructions(tenant_session, methodology):
+    from skillsgen.changesets import edit_skill
+    from skillsgen.search import StoreScope
+
+    tenant, open_session = tenant_session
+    with open_session() as s:
+        res = _ingest_sup(s, tenant, methodology)
+        apply_changeset(s, res.changeset, methodology, approve_all=True)
+        skill = s.scalar(select(Skill).where(Skill.code == "SK-0001"))
+        assert skill is not None and skill.usage_execute and not skill.usage_validate_action
+        with pytest.raises(ValueError, match="almeno un uso"):
+            edit_skill(s, tenant, "SK-0001", {"usage_execute": False}, methodology, "anna")
+        edit_skill(
+            s,
+            tenant,
+            "SK-0001",
+            {"usage_execute": False, "usage_validate_action": True},
+            methodology,
+            "anna",
+        )
+        assert "usage_execute" not in (skill.locked_fields or [])
+
+    agents = PostgresSkillStore(open_session, methodology=methodology)
+    assert agents.get("SK-0001") is None  # validation only: not served as instructions
+    assert "SK-0001" not in [
+        h.code for h in agents.search("controllo world-check del nuovo fornitore", top_k=5)
+    ]
+    web = PostgresSkillStore(
+        open_session, methodology=methodology, scope=StoreScope(include_drafts=True, instructions_only=False)
+    )
+    assert web.get("SK-0001") is not None

@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, type Element, type Section, type SkillDetail } from "../../api";
+import {
+  api,
+  type Element,
+  type Section,
+  type SkillDetail,
+  type SkillUsage,
+} from "../../api";
 import {
   Badge,
   ErrorBox,
@@ -232,6 +238,86 @@ function AddElement({ code, section }: { code: string; section: Section }) {
   );
 }
 
+const USAGE_OPTIONS: { key: keyof SkillUsage; label: string; help: string }[] = [
+  {
+    key: "execute",
+    label: "Esecuzione",
+    help: "L'agente legge la skill e la segue per svolgere il suo compito.",
+  },
+  {
+    key: "validate_action",
+    label: "Validazione dell'azione",
+    help: "Prima di agire, l'agente chiede all'app se può procedere con i dati che ha.",
+  },
+  {
+    key: "validate_output",
+    label: "Validazione dell'output",
+    help: "Prima di consegnare un risultato, l'agente lo fa controllare dall'app.",
+  },
+];
+
+/** What agents use the skill for (ADR 0008): at least one. */
+function UsagePanel({ detail }: { detail: SkillDetail }) {
+  const code = detail.document.code;
+  const [usage, setUsage] = useState<SkillUsage>(detail.usage);
+  const changed = USAGE_OPTIONS.some(
+    (o) => usage[o.key] !== detail.usage[o.key],
+  );
+  const none = !USAGE_OPTIONS.some((o) => usage[o.key]);
+  const save = useSkillMutation(code, () =>
+    api.patchSkill(code, {
+      usage_execute: usage.execute,
+      usage_validate_action: usage.validate_action,
+      usage_validate_output: usage.validate_output,
+    }),
+  );
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <h2>{t("Uso da parte degli agenti")}</h2>
+        <button
+          className="primary"
+          disabled={!changed || none || save.isPending}
+          onClick={() => save.mutate(undefined)}
+        >
+          {t("Salva uso")}
+        </button>
+      </div>
+      <ErrorBox error={save.error} />
+      <div className="stack" style={{ gap: 6 }}>
+        {USAGE_OPTIONS.map((o) => (
+          <label key={o.key} className="check">
+            <input
+              type="checkbox"
+              checked={usage[o.key]}
+              onChange={(e) =>
+                setUsage({ ...usage, [o.key]: e.target.checked })
+              }
+            />
+            <span>
+              <b>{t(o.label)}</b>{" "}
+              <span className="small muted">{t(o.help)}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {none ? (
+        <div className="alert warn" style={{ marginTop: 8 }}>
+          {t("Scegli almeno un uso.")}
+        </div>
+      ) : (
+        !usage.execute && (
+          <p className="small muted" style={{ marginTop: 8 }}>
+            {t(
+              "Senza «Esecuzione» gli agenti non ricevono questa skill come istruzioni: non compare nella ricerca né nelle risposte via MCP. Gli strumenti di validazione arriveranno con le prossime fasi.",
+            )}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
+
 function MetadataPanel({ detail }: { detail: SkillDetail }) {
   const doc = detail.document;
   const [title, setTitle] = useState(doc.title);
@@ -414,6 +500,7 @@ export function SkillEditorPage() {
 
       {tab === "editor" && (
         <>
+          <UsagePanel key={"usage" + doc.version} detail={detail.data} />
           <MetadataPanel key={doc.version} detail={detail.data} />
           <div className="panel">
             <p className="small muted" style={{ marginTop: 0 }}>

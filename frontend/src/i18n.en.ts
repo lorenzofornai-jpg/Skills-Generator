@@ -371,6 +371,21 @@ export const EN: Record<string, string> = {
   "Rinominando, il vecchio nome resta come alias e nome e descrizione vengono bloccati: le riorganizzazioni automatiche non li cambieranno.":
     "When you rename, the old name stays as an alias and name and description are locked: automatic reorganisations will not change them.",
   "Skills nel ramo": "Skills in this branch",
+  "Uso da parte degli agenti": "How agents use it",
+  "Salva uso": "Save usage",
+  Esecuzione: "Execution",
+  "Validazione dell'azione": "Action validation",
+  "Validazione dell'output": "Output validation",
+  "L'agente legge la skill e la segue per svolgere il suo compito.":
+    "The agent reads the skill and follows it to do its task.",
+  "Prima di agire, l'agente chiede all'app se può procedere con i dati che ha.":
+    "Before acting, the agent asks the app whether it may go ahead with the data it has.",
+  "Prima di consegnare un risultato, l'agente lo fa controllare dall'app.":
+    "Before delivering a result, the agent has the app check it.",
+  "Scegli almeno un uso.": "Choose at least one usage.",
+  "Senza «Esecuzione» gli agenti non ricevono questa skill come istruzioni: non compare nella ricerca né nelle risposte via MCP. Gli strumenti di validazione arriveranno con le prossime fasi.":
+    "Without “Execution” agents do not receive this skill as instructions: it does not appear in search or in MCP answers. The validation tools come in the next phases.",
+  "solo validazione": "validation only",
   "Aggiungi processo": "Add process",
   "Aggiungi sottoprocesso": "Add sub-process",
   "Descrizione (facoltativa)": "Description (optional)",
@@ -563,6 +578,10 @@ export const EN: Record<string, string> = {
  * order, so a summary made of several parts is translated part by part.
  */
 export const EN_SERVER: [RegExp, string][] = [
+  [
+    /Scegli almeno un uso: esecuzione, validazione dell'azione o dell'output/g,
+    "Choose at least one usage: execution, action validation or output validation",
+  ],
   [
     /Una skill si collega a un processo o a un sottoprocesso, non a un dominio/g,
     "A skill belongs to a process or a sub-process, not to a domain",

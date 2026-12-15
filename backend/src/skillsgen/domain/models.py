@@ -17,9 +17,11 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     or_,
     select,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -226,6 +228,11 @@ class Skill(TenantScoped, Base):
     trigger_tests: Mapped[list[Any]] = mapped_column(default=list)
     confidence: Mapped[float] = mapped_column(Float, default=0.0)
     locked_fields: Mapped[list[Any]] = mapped_column(default=list)
+    # declared usage (ADR 0008): instructions for the agent, and/or a check before acting or delivering.
+    # Without usage_execute the skill is not served to agents as instructions.
+    usage_execute: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    usage_validate_action: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    usage_validate_output: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     merged_into_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("skill.id"))
     methodology_version: Mapped[str] = mapped_column(String(32))
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))

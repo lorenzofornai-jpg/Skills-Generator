@@ -55,8 +55,15 @@ export interface SkillDocument {
   resources: string[];
 }
 
+export interface SkillUsage {
+  execute: boolean;
+  validate_action: boolean;
+  validate_output: boolean;
+}
+
 export interface SkillDetail {
   document: SkillDocument;
+  usage: SkillUsage;
   trigger_tests: string[];
   locked_fields: string[];
   markdown: string;
@@ -80,6 +87,7 @@ export interface SkillListItem {
   locked_elements: number;
   confidence: number;
   updated_at: string;
+  usage: SkillUsage;
   score: number | null;
 }
 
@@ -506,6 +514,9 @@ export const api = {
       Pick<SkillDocument, "title" | "trigger_description" | "owner">
     > & {
       trigger_tests?: string[];
+      usage_execute?: boolean;
+      usage_validate_action?: boolean;
+      usage_validate_output?: boolean;
     },
   ) => request<{ version: string }>("PATCH", `/api/skills/${code}`, body),
   patchElement: (
