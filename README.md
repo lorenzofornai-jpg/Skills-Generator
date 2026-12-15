@@ -87,6 +87,9 @@ l'eliminazione non cancella nulla dal database. Il ramo e le sue skills sparisco
 ed export, lo storico resta e i codici non vengono riassegnati; le skill composite che richiamavano una skill
 eliminata perdono quel passo con una nuova versione. Un nuovo caricamento dello stesso documento può
 riproporre in revisione ciò che era stato eliminato.
+L'AI Engineer può anche creare a mano processi, sottoprocessi e skills (pannello del nodo, «Aggiungi»;
+pagina Skills, «Nuova skill»). Una skill creata a mano nasce vuota (procedurale, decisionale o di riferimento)
+e si completa nell'editor; nomi, titoli e descrizioni scritti a mano restano bloccati.
 
 ### Caricare un documento (CLI)
 

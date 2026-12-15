@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api";
 import { t } from "../../i18n";
+import { useHasRole } from "../auth/auth";
+import { NewSkillForm } from "./NewSkill";
 import {
   Badge,
   Empty,
@@ -15,6 +17,8 @@ import {
 
 export function SkillsListPage() {
   const navigate = useNavigate();
+  const canEdit = useHasRole("ai_engineer");
+  const [creating, setCreating] = useState(false);
   const [input, setInput] = useState("");
   const [q, setQ] = useState("");
   useEffect(() => {
@@ -34,11 +38,24 @@ export function SkillsListPage() {
           "Ogni skill è legata a un nodo della tassonomia. Le modifiche manuali bloccano gli elementi modificati.",
         )}
         actions={
-          <a className="btn" href="/api/skills/export.zip">
-            {t("Esporta (Agent Skills .zip)")}
-          </a>
+          <>
+            {canEdit && !creating && (
+              <button className="primary" onClick={() => setCreating(true)}>
+                + {t("Nuova skill")}
+              </button>
+            )}
+            <a className="btn" href="/api/skills/export.zip">
+              {t("Esporta (Agent Skills .zip)")}
+            </a>
+          </>
         }
       />
+      {creating && (
+        <div className="panel">
+          <h3>{t("Nuova skill")}</h3>
+          <NewSkillForm onCancel={() => setCreating(false)} />
+        </div>
+      )}
       <div className="panel">
         <input
           placeholder={t(

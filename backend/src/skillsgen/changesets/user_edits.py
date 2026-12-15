@@ -21,10 +21,11 @@ from skillsgen.domain.models import (
     Skill,
     SkillElement,
     SkillStatus,
+    SkillType,
     TaxonomyNode,
 )
 from skillsgen.methodology import Methodology
-from skillsgen.skills import SECTION_PREFIX
+from skillsgen.skills import SECTION_PREFIX, slugify
 
 SKILL_FIELDS = {"title", "trigger_description", "trigger_tests", "owner"}
 ELEMENT_FIELDS = {"text", "structured", "section", "kind", "locked"}
@@ -210,6 +211,107 @@ def create_domain(
         rationale="Dominio di livello 1 definito dall'utente",
     )
     return _run(session, tenant_id, m, user, f"{code}: nuovo dominio «{name.strip()}»", op)
+
+
+def create_node(
+    session: Session,
+    tenant_id: UUID,
+    parent_code: str,
+    name: str,
+    description: str,
+    m: Methodology,
+    user: str,
+) -> tuple[ApplyResult, str]:
+    """A process (under a domain) or a sub-process (under a process) added by hand. Name and description
+    are the user's: locked against automatic reorganisations. Returns the new code."""
+    parent = session.scalar(select(TaxonomyNode).where(TaxonomyNode.code == parent_code))
+    if parent is None or parent.status is not NodeStatus.ACTIVE:
+        raise NotFoundError(f"Node {parent_code} not found")
+    name = name.strip()
+    if not name:
+        raise ValueError("Il nome del nodo è obbligatorio")
+    kind = "process" if parent.kind == "domain" else "subprocess"
+    op = ProposedOperation(
+        seq=1,
+        op_type=OpType.CREATE_NODE,
+        target_type="node",
+        target_ref="node:manual",
+        payload={
+            "name": name,
+            "description": description.strip(),
+            "kind": kind,
+            "parent_id": str(parent.id),
+        },
+        risk=Risk.LOW,
+        confidence=1.0,
+        rationale="Nodo creato manualmente",
+    )
+    result = _run(session, tenant_id, m, user, f"{parent_code}: nuovo nodo «{name}»", op)
+    return result, result.created_nodes[0]
+
+
+MANUAL_SKILL_TYPES = {SkillType.PROCEDURAL, SkillType.DECISIONAL, SkillType.REFERENCE}
+
+
+def create_skill(
+    session: Session,
+    tenant_id: UUID,
+    node_code: str,
+    title: str,
+    skill_type: SkillType,
+    trigger_description: str,
+    m: Methodology,
+    user: str,
+) -> ApplyResult:
+    """An empty skill written by hand under a taxonomy node; its content is added in the editor.
+    Title and description are the user's: locked."""
+    node = session.scalar(select(TaxonomyNode).where(TaxonomyNode.code == node_code))
+    if node is None or node.status is not NodeStatus.ACTIVE:
+        raise NotFoundError(f"Node {node_code} not found")
+    if node.kind == "domain":
+        raise ValueError("Una skill si collega a un processo o a un sottoprocesso, non a un dominio")
+    if skill_type not in MANUAL_SKILL_TYPES:
+        raise ValueError(
+            "Una skill composta nasce dai documenti: crea una skill procedurale, decisionale o di riferimento"
+        )
+    title = title.strip()
+    if not title:
+        raise ValueError("Il titolo della skill è obbligatorio")
+    trigger = trigger_description.strip()
+    if not trigger:
+        template = m.best_practices.get("default_trigger_activity", "")
+        process = node  # the description names the process, not the sub-process
+        while process.kind == "subprocess" and process.parent_id is not None:
+            parent = session.get(TaxonomyNode, process.parent_id)
+            if parent is None:
+                break
+            process = parent
+        trigger = (
+            template.format(
+                activity=title, process=process.name, activity_lower=title[:1].lower() + title[1:]
+            )
+            if template
+            else title
+        )
+    op = ProposedOperation(
+        seq=1,
+        op_type=OpType.CREATE_SKILL,
+        target_type="skill",
+        target_ref="skill:manual",
+        payload={
+            "name": slugify(title),
+            "title": title,
+            "type": skill_type.value,
+            "trigger_description": trigger,
+            "trigger_tests": [],
+            "confidence": 1.0,
+            "node_id": str(node.id),
+        },
+        risk=Risk.LOW,
+        confidence=1.0,
+        rationale="Skill creata manualmente",
+    )
+    return _run(session, tenant_id, m, user, f"{node_code}: nuova skill «{title}»", op)
 
 
 def update_node_description(

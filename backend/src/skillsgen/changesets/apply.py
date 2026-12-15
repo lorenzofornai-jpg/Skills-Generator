@@ -105,6 +105,7 @@ class ApplyResult:
     applied: int = 0
     pending: int = 0
     skipped: int = 0
+    created_nodes: list[str] = field(default_factory=list)
     created_skills: list[str] = field(default_factory=list)
     updated_skills: list[str] = field(default_factory=list)
 
@@ -118,6 +119,7 @@ class _Applier:
         self.refs: dict[str, Any] = {}  # ref -> created ORM object
         self.touched: dict[UUID, set[str]] = {}  # skill id -> change kinds
         self.new_skills: set[UUID] = set()
+        self.created_nodes: list[str] = []
 
     # ---------------------------------------------------------------- helpers
 
@@ -261,6 +263,8 @@ class _Applier:
             name=p["name"],
             kind=kind,
             locked=kind == "domain",  # level 1 belongs to the user: automatic processes never change it
+            # a node written by hand keeps its name and description through automatic reorganisations
+            locked_fields=["description", "name"] if self.cs.origin is ChangesetOrigin.USER else [],
             description=p.get("description", ""),
             parent_id=parent_id,
             path=path,
@@ -270,6 +274,7 @@ class _Applier:
         self.s.add(node)
         self.s.flush()
         self.refs[p["target_ref"]] = node
+        self.created_nodes.append(node.code)
         op.target_id = node.id
 
     def create_skill(self, op: Operation) -> None:
@@ -287,6 +292,10 @@ class _Applier:
             trigger_tests=p.get("trigger_tests", []),
             confidence=p.get("confidence", 0.0),
             methodology_version=self.m.version,
+            # title and description written by hand stay as the user wrote them
+            locked_fields=(
+                ["title", "trigger_description"] if self.cs.origin is ChangesetOrigin.USER else []
+            ),
         )
         self.s.add(skill)
         self.s.flush()
@@ -545,6 +554,7 @@ class _Applier:
     # ---------------------------------------------------------------- publish
 
     def publish(self, result: ApplyResult) -> None:
+        result.created_nodes.extend(self.created_nodes)
         for skill_id, kinds in self.touched.items():
             skill = self.s.get(Skill, skill_id)
             assert skill is not None

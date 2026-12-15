@@ -8,6 +8,8 @@ import {
   type TaxonomyNode,
 } from "../../api";
 import { t } from "../../i18n";
+import { useHasRole } from "../auth/auth";
+import { NewSkillForm } from "../skills/NewSkill";
 import { Badge, Empty, ErrorBox, Loading, PageHead, typeLabel } from "../../ui";
 
 const KIND_LABELS: Record<NodeKind, string> = {
@@ -318,6 +320,79 @@ function DeleteNode({
   );
 }
 
+/** A process under a domain, a sub-process under a process: written by hand. */
+function AddChild({
+  node,
+  onCreated,
+}: {
+  node: TaxonomyNode;
+  onCreated: (code: string) => void;
+}) {
+  const invalidate = useInvalidate();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const label =
+    node.kind === "domain"
+      ? t("Aggiungi processo")
+      : t("Aggiungi sottoprocesso");
+  const create = useMutation({
+    mutationFn: () =>
+      api.createChildNode(node.code, {
+        name: name.trim(),
+        description: description.trim(),
+      }),
+    onSuccess: (created) => {
+      invalidate();
+      onCreated(created.code);
+    },
+  });
+  if (!open)
+    return (
+      <button className="small" onClick={() => setOpen(true)}>
+        + {label}
+      </button>
+    );
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <input
+        placeholder={t("Nome")}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <textarea
+        rows={2}
+        placeholder={t("Descrizione (facoltativa)")}
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+      />
+      <div className="row">
+        <button
+          className="primary"
+          disabled={!name.trim() || create.isPending}
+          onClick={() => create.mutate()}
+        >
+          {label}
+        </button>
+        <button onClick={() => setOpen(false)}>{t("Annulla")}</button>
+      </div>
+      <ErrorBox error={create.error} />
+    </div>
+  );
+}
+
+function AddSkill({ node }: { node: TaxonomyNode }) {
+  const [open, setOpen] = useState(false);
+  if (node.kind === "domain") return null;
+  return open ? (
+    <NewSkillForm nodeCode={node.code} onCancel={() => setOpen(false)} />
+  ) : (
+    <button className="small" onClick={() => setOpen(true)}>
+      + {t("Nuova skill")}
+    </button>
+  );
+}
+
 function MoveNode({
   node,
   nodes,
@@ -388,6 +463,7 @@ function NodePanel({
   onMoved: (code: string) => void;
 }) {
   const invalidate = useInvalidate();
+  const canEdit = useHasRole("ai_engineer");
   const [name, setName] = useState(node.name);
   const [description, setDescription] = useState(node.description);
   const skills = useQuery({
@@ -452,6 +528,15 @@ function NodePanel({
           "Rinominando, il vecchio nome resta come alias e nome e descrizione vengono bloccati: le riorganizzazioni automatiche non li cambieranno.",
         )}
       </p>
+      {canEdit && (
+        <>
+          <h3 style={{ marginTop: 16 }}>{t("Aggiungi")}</h3>
+          <div className="stack" style={{ gap: 8, alignItems: "flex-start" }}>
+            <AddChild node={node} onCreated={onMoved} />
+            <AddSkill node={node} />
+          </div>
+        </>
+      )}
       <MoveNode node={node} nodes={nodes} onMoved={onMoved} />
       <DeleteNode node={node} nodes={nodes} onDeleted={() => onMoved("")} />
       <h3 style={{ marginTop: 16 }}>{t("Skills nel ramo")}</h3>

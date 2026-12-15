@@ -574,4 +574,18 @@ export const api = {
     request<DomainInput[]>("GET", "/api/taxonomy/domains/defaults"),
   createDomain: (body: DomainInput) =>
     request<TaxonomyNode>("POST", "/api/taxonomy/domains", body),
+  createChildNode: (
+    parentCode: string,
+    body: { name: string; description: string },
+  ) =>
+    request<TaxonomyNode>("POST", `/api/taxonomy/${parentCode}/children`, body),
+  createSkill: (body: NewSkillInput) =>
+    request<{ code: string }>("POST", "/api/skills", body),
 };
+
+export interface NewSkillInput {
+  node_code: string;
+  title: string;
+  type: "procedural" | "decisional" | "reference";
+  trigger_description: string;
+}

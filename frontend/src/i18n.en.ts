@@ -371,6 +371,24 @@ export const EN: Record<string, string> = {
   "Rinominando, il vecchio nome resta come alias e nome e descrizione vengono bloccati: le riorganizzazioni automatiche non li cambieranno.":
     "When you rename, the old name stays as an alias and name and description are locked: automatic reorganisations will not change them.",
   "Skills nel ramo": "Skills in this branch",
+  "Aggiungi processo": "Add process",
+  "Aggiungi sottoprocesso": "Add sub-process",
+  "Descrizione (facoltativa)": "Description (optional)",
+  "Nuova skill": "New skill",
+  "Crea skill": "Create skill",
+  "Processo o sottoprocesso a cui appartiene":
+    "Process or sub-process it belongs to",
+  "Scegli il nodo…": "Choose the node…",
+  "Un'attività, es. «Valutare un reso»": "An activity, e.g. “Assess a return”",
+  "passi da eseguire in ordine": "steps to follow in order",
+  "regole e soglie per decidere": "rules and thresholds to decide",
+  "informazioni da consultare": "information to look up",
+  "Descrizione per gli agenti (facoltativa)":
+    "Description for agents (optional)",
+  "Cosa fa e quando usarla, in terza persona: «Guida… Da usare quando…». Se la lasci vuota l'app ne propone una.":
+    "What it does and when to use it, in the third person: “Guides… Use when…”. Leave it empty and the app proposes one.",
+  "La skill nasce vuota: dopo la creazione si apre l'editor, dove aggiungi passi, regole ed eccezioni. Titolo e descrizione restano bloccati: i caricamenti successivi non li cambiano.":
+    "The skill starts empty: once created, the editor opens and you add steps, rules and exceptions. Title and description stay locked: later uploads do not change them.",
   "Nessuna skill.": "No skills.",
   "Livello 1 definito da te; processi e sottoprocessi ricavati dai documenti. Gli ID restano stabili anche quando la struttura cambia.":
     "Level 1 defined by you; processes and sub-processes derived from the documents. IDs stay stable when the structure changes.",
@@ -545,6 +563,18 @@ export const EN: Record<string, string> = {
  * order, so a summary made of several parts is translated part by part.
  */
 export const EN_SERVER: [RegExp, string][] = [
+  [
+    /Una skill si collega a un processo o a un sottoprocesso, non a un dominio/g,
+    "A skill belongs to a process or a sub-process, not to a domain",
+  ],
+  [
+    /Una skill composta nasce dai documenti: crea una skill procedurale, decisionale o di riferimento/g,
+    "Composite skills come from documents: create a procedural, decisional or reference skill",
+  ],
+  [/Il titolo della skill è obbligatorio/g, "The skill title is required"],
+  [/Il nome del nodo è obbligatorio/g, "The node name is required"],
+  [/(\S+): nuovo nodo «(.+?)»/g, "$1: new node “$2”"],
+  [/(\S+): nuova skill «(.+?)»/g, "$1: new skill “$2”"],
   // changeset summary: "SOP-X: 3 nuove skills, 1 skills esistenti coinvolte, 40 nuovi elementi, 2 modifiche"
   [/(\d+) nuove skills/g, "$1 new skills"],
   [/(\d+) skills esistenti coinvolte/g, "$1 existing skills involved"],

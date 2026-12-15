@@ -12,6 +12,7 @@ from skillsgen.changesets import (
     ApplyResult,
     NotFoundError,
     add_element,
+    create_skill,
     delete_skill,
     deprecate_element,
     edit_element,
@@ -25,6 +26,7 @@ from skillsgen.domain.models import (
     SkillElement,
     SkillNodeLink,
     SkillStatus,
+    SkillType,
     SkillVersion,
     TaxonomyNode,
     node_code_is,
@@ -86,6 +88,17 @@ class ElementPatch(BaseModel):
     section: Section | None = None
     kind: str | None = None
     locked: bool | None = None
+
+
+class SkillIn(BaseModel):
+    node_code: str = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=255)
+    type: SkillType = SkillType.PROCEDURAL
+    trigger_description: str = ""
+
+
+class CreatedSkill(BaseModel):
+    code: str
 
 
 class ElementIn(BaseModel):
@@ -174,6 +187,23 @@ def export_skills(session: SessionDep, m: MethodologyDep, citations: bool = True
         media_type="application/zip",
         headers={"Content-Disposition": 'attachment; filename="skills.zip"'},
     )
+
+
+@router.post("", response_model=CreatedSkill, status_code=201)
+def post_skill(
+    body: SkillIn, session: SessionDep, tenant: TenantDep, m: MethodologyDep, user: UserDep
+) -> CreatedSkill:
+    """An empty skill written by hand under a process or sub-process; content is added in the editor."""
+    try:
+        result = create_skill(
+            session, tenant, body.node_code, body.title, body.type, body.trigger_description, m, user
+        )
+    except NotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    refresh_if_configured(session)
+    return CreatedSkill(code=result.created_skills[0])
 
 
 @router.get("/{code}", response_model=SkillDetail)

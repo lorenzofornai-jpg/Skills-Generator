@@ -350,3 +350,42 @@ def test_delete_skill_and_node_keep_history(tenant_session, methodology):
         nodes = {n.code: n.status.value for n in s.scalars(select(TaxonomyNode))}
         assert nodes["S.01"] == nodes["S.01.01"] == "deprecated" and nodes["S"] == "active"
         assert all(k.status is SkillStatus.DEPRECATED for k in s.scalars(select(Skill)))
+
+
+def test_create_nodes_and_skill_by_hand(tenant_session, methodology):
+    from skillsgen.changesets import add_element, create_domain, create_node, create_skill
+    from skillsgen.domain.models import SkillType, TaxonomyNode
+    from skillsgen.skills.repository import load_skill_document
+
+    tenant, open_session = tenant_session
+    with open_session() as s:
+        for d in methodology.taxonomy["default_domains"]:
+            create_domain(s, tenant, d["code"], d["name"], d["description"], methodology, "anna")
+        _, process = create_node(s, tenant, "C", "Gestione resi", "Resi dai clienti", methodology, "anna")
+        _, sub = create_node(s, tenant, process, "Ispezione del reso", "", methodology, "anna")
+        assert (process, sub) == ("C.01", "C.01.01")
+        with pytest.raises(ValueError, match="dominio"):
+            create_skill(s, tenant, "C", "Valutare il reso", SkillType.PROCEDURAL, "", methodology, "anna")
+        with pytest.raises(ValueError, match="composta"):
+            create_skill(s, tenant, sub, "Valutare il reso", SkillType.COMPOSITE, "", methodology, "anna")
+        result = create_skill(
+            s, tenant, sub, "Valutare il reso", SkillType.DECISIONAL, "", methodology, "anna"
+        )
+        code = result.created_skills[0]
+        add_element(s, tenant, code, "rules", "Un reso oltre 30 giorni va rifiutato.", methodology, "anna")
+
+    with open_session() as s:
+        nodes = {n.code: n for n in s.scalars(select(TaxonomyNode))}
+        assert nodes["C.01"].kind == "process" and nodes["C.01.01"].kind == "subprocess"
+        assert {"name", "description"} <= set(nodes["C.01"].locked_fields)
+        skill = s.scalar(select(Skill).where(Skill.code == code))
+        assert skill is not None and skill.type is SkillType.DECISIONAL
+        assert {"title", "trigger_description"} <= set(skill.locked_fields)
+        # default description from the methodology, naming the process (not the sub-process)
+        assert "Da usare quando" in skill.trigger_description and "Gestione resi" in skill.trigger_description
+        doc = load_skill_document(s, skill)
+        assert [e.text for e in doc.elements] == ["Un reso oltre 30 giorni va rifiutato."]
+        assert (
+            s.scalar(select(func.count()).select_from(SkillVersion).where(SkillVersion.skill_id == skill.id))
+            == 2
+        )

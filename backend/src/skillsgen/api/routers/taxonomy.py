@@ -8,6 +8,7 @@ from skillsgen.api.deps import MethodologyDep, SessionDep, TenantDep, UserDep
 from skillsgen.changesets import (
     NotFoundError,
     create_domain,
+    create_node,
     delete_node,
     move_node,
     rename_node,
@@ -42,6 +43,11 @@ class NodeMove(BaseModel):
 
 class DomainIn(BaseModel):
     code: str = Field(min_length=1, max_length=4)
+    name: str = Field(min_length=1)
+    description: str = ""
+
+
+class NodeIn(BaseModel):
     name: str = Field(min_length=1)
     description: str = ""
 
@@ -108,6 +114,20 @@ def post_domain(
         raise HTTPException(409 if "Esiste già" in str(exc) else 422, str(exc)) from exc
     code = body.code.strip().upper()
     return next(n for n in list_nodes(session) if n.code == code)
+
+
+@router.post("/{code}/children", response_model=NodeOut, status_code=201)
+def post_child(
+    code: str, body: NodeIn, session: SessionDep, tenant: TenantDep, m: MethodologyDep, user: UserDep
+) -> NodeOut:
+    """A process under a domain, or a sub-process under a process, added by hand."""
+    try:
+        _, new_code = create_node(session, tenant, code, body.name, body.description, m, user)
+    except NotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return next(n for n in list_nodes(session) if n.code == new_code)
 
 
 @router.patch("/{code}", response_model=NodeOut)
